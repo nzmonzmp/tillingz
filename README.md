@@ -113,7 +113,7 @@ par main), sous firmware ZMK. Ce qui compte pour les raccourcis :
 |---|---|---|
 | Fenêtre vers la zone ↑ | **Super + O** | Super + ↑ |
 | Fenêtre vers la zone ← | **Super + K** | Super + ← |
-| Fenêtre vers la zone ↓ | **Super + L** ⚠ | Super + ↓ |
+| Fenêtre vers la zone ↓ | **Super + L** | Super + ↓ |
 | Fenêtre vers la zone → | **Super + M** | Super + → |
 | Bascule plein écran / demi-zone | **Super + J** | — |
 | Séparateur de l'écran courant vers la gauche / le haut | **Super + U** | — |
@@ -129,7 +129,8 @@ doivent être des clés GSettings (`as`) modifiables.
 
 | Raccourci | Utilisé par | Action proposée |
 |---|---|---|
-| `Super+L` | `org.gnome.settings-daemon.plugins.media-keys screensaver` (verrouillage) | ⚠ **À confirmer** : l'utilisateur tient à Super+L pour verrouiller. Proposer de déplacer le verrouillage sur `Super+Échap`, ou prendre un autre groupe de touches pour les déplacements. **Ne rien décider sans lui.** |
+| `Super+L` | `org.gnome.settings-daemon.plugins.media-keys screensaver` (verrouillage) | ✅ **Fait le 2026-12-11** : verrouillage déplacé sur `['<Super>Escape']`. Super+L est libre. |
+| `Super+Échap` | `org.gnome.mutter.wayland.keybindings restore-shortcuts` | ✅ **Fait le 2026-12-11** : déplacé sur `['<Super><Shift>Escape']` pour libérer Super+Échap. |
 | `Super+M` | `org.gnome.shell.keybindings toggle-message-tray` (`['<Super>v','<Super>m']`) | Garder seulement `['<Super>v']` |
 | `Super+O` | `org.gnome.settings-daemon.plugins.media-keys rotate-video-lock-static` | Garder seulement `['XF86RotationLockToggle']` (inutile sur un poste fixe) |
 | `Super+H` | `org.gnome.desktop.wm.keybindings minimize` | Pas utilisé par tillingz, à laisser |
@@ -137,7 +138,9 @@ doivent être des clés GSettings (`as`) modifiables.
 | `Super+Maj+flèches` | `move-to-monitor-*` | Pas touché |
 | `Super+Alt+flèches` | changer d'espace de travail / déplacer la vue d'ensemble | Pas touché, et pas utilisé |
 
-Libres sur la machine : `Super+U`, `Super+I`, `Super+J`, `Super+K`, `Super+Y`.
+Libres sur la machine : `Super+U`, `Super+I`, `Super+J`, `Super+K`, `Super+Y`, et `Super+L` depuis le déplacement du verrouillage.
+
+Valeurs d'origine des deux réglages déjà modifiés à la main : `~/.config/tillingz/gsettings-backup`. `install.sh` doit compléter ce fichier, pas l'écraser, et `uninstall.sh` doit restaurer ces deux réglages aussi.
 
 Prévoir un `install.sh` qui **sauvegarde les valeurs d'origine** (dans un fichier, par exemple
 `~/.config/tillingz/gsettings-backup`) avant de les changer, et un `uninstall.sh` qui les
@@ -201,7 +204,7 @@ redimensionnement à la souris qui fait suivre la fenêtre voisine (le bonus du 
 1. Avec deux fenêtres côte à côte sur l'écran de gauche, `Super+U` et `Super+I` déplacent le
    séparateur : les deux fenêtres se redimensionnent ensemble, sans trou ni chevauchement.
 2. Sur l'écran de droite, les mêmes raccourcis déplacent la coupure horizontale.
-3. `Super+K/M/O/L`, ou les raccourcis retenus après validation du conflit Super+L, font
+3. `Super+K/M/O/L` font
    passer une fenêtre de zone en zone, y compris d'un écran à l'autre.
 4. `Super+J` bascule entre plein écran et demi-zone, et la fenêtre retrouve sa demi-zone
    d'avant.
