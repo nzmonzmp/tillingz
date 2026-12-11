@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.tillingz"
+          path="/org/gnome/shell/extensions/tillingz/">
+
+    <!-- Raccourcis -->
+    <key name="move-up" type="as">
+      <default><![CDATA[['<Super>o', '<Super>Up']]]></default>
+      <summary>Fenêtre vers la zone du haut</summary>
+    </key>
+    <key name="move-left" type="as">
+      <default><![CDATA[['<Super>k', '<Super>Left']]]></default>
+      <summary>Fenêtre vers la zone de gauche</summary>
+    </key>
+    <key name="move-down" type="as">
+      <default><![CDATA[['<Super>l', '<Super>Down']]]></default>
+      <summary>Fenêtre vers la zone du bas</summary>
+    </key>
+    <key name="move-right" type="as">
+      <default><![CDATA[['<Super>m', '<Super>Right']]]></default>
+      <summary>Fenêtre vers la zone de droite</summary>
+    </key>
+    <key name="toggle-full" type="as">
+      <default>[]</default>
+      <summary>Bascule plein écran / demi-zone</summary>
+    </key>
+    <key name="separator-up" type="as">
+      <default><![CDATA[['<Super><Shift>o']]]></default>
+      <summary>Séparateur horizontal de l'écran courant vers le haut</summary>
+    </key>
+    <key name="separator-left" type="as">
+      <default><![CDATA[['<Super><Shift>k']]]></default>
+      <summary>Séparateur vertical de l'écran courant vers la gauche</summary>
+    </key>
+    <key name="separator-down" type="as">
+      <default><![CDATA[['<Super><Shift>l']]]></default>
+      <summary>Séparateur horizontal de l'écran courant vers le bas</summary>
+    </key>
+    <key name="separator-right" type="as">
+      <default><![CDATA[['<Super><Shift>m']]]></default>
+      <summary>Séparateur vertical de l'écran courant vers la droite</summary>
+    </key>
+    <key name="ratio-reset" type="as">
+      <default><![CDATA[['<Super>i']]]></default>
+      <summary>Séparateur de l'écran courant à 50 %</summary>
+    </key>
+
+    <!-- Réglages -->
+    <key name="ratios" type="a{sd}">
+      <default>{}</default>
+      <summary>Ratio du séparateur, par connecteur</summary>
+      <description>Part de la première zone (gauche ou haut), entre 0.15 et 0.85. Un écran absent vaut 0.5.</description>
+    </key>
+    <key name="step" type="d">
+      <range min="0.01" max="0.25"/>
+      <default>0.01</default>
+      <summary>Pas de déplacement du séparateur</summary>
+    </key>
+    <key name="gap" type="i">
+      <range min="0" max="64"/>
+      <default>0</default>
+      <summary>Espace entre les fenêtres, en pixels</summary>
+    </key>
+    <key name="orientation-overrides" type="a{ss}">
+      <default>{}</default>
+      <summary>Orientation forcée de la coupure, par connecteur</summary>
+      <description>Connecteur → « vertical » (zones gauche/droite) ou « horizontal » (zones haut/bas). Par défaut : paysage → vertical, portrait → horizontal.</description>
+    </key>
+  </schema>
+</schemalist>

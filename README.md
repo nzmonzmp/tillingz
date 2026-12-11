@@ -8,6 +8,57 @@ Rien d'autre : pas de tiling automatique, pas de lanceur, pas d'arbre de contene
 > instance de Claude Code qui implémentera l'extension. Tout ce qui est marqué
 > **À confirmer** doit être validé avec l'utilisateur avant d'être figé.
 
+## Installation
+
+1. **Lancer le script d'installation** depuis le dépôt :
+   ```sh
+   ./install.sh
+   ```
+   Il compile le schéma et crée le lien
+   `~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io` → dépôt. Il
+   désactive aussi tiling-assistant et libère les raccourcis en conflit (§3). Le
+   verrouillage passe sur `Super+Échap`.
+2. **Se déconnecter puis se reconnecter.** Sous Wayland, GNOME Shell ne voit une
+   nouvelle extension qu'au démarrage de la session.
+3. **Autoriser les extensions utilisateur**, si elles sont coupées globalement :
+   ```sh
+   gsettings get org.gnome.shell disable-user-extensions   # doit afficher false
+   gsettings set org.gnome.shell disable-user-extensions false
+   ```
+   Quand ce réglage vaut `true`, GNOME ne lance aucune extension installée dans
+   `~/.local/share`. `gnome-extensions enable` l'inscrit alors bien dans la liste
+   des extensions activées, mais elle ne démarre pas. L'interrupteur général
+   « Extensions » de l'application Extensions (ou d'Extension Manager) met ce réglage à
+   `true`. `install.sh` affiche un avertissement s'il le trouve à `true`. Ce
+   changement prend effet tout de suite, sans reconnexion.
+4. **Activer l'extension** :
+   ```sh
+   gnome-extensions enable tillingz@nzmonzmp.github.io
+   ```
+5. **Vérifier** :
+   ```sh
+   gnome-extensions info tillingz@nzmonzmp.github.io   # Enabled: Yes, State: ACTIVE
+   ```
+   Si l'état n'est pas `ACTIVE`, voici ce que veulent dire les autres valeurs :
+   - `INITIALIZED` avec `Enabled: No` : les extensions utilisateur sont coupées
+     (étape 3).
+   - `ERROR` : lire le journal avec `journalctl --user -b -o cat | grep -iE 'tillingz|JS ERROR'`.
+   - Extension introuvable : l'étape 2 n'a pas été faite.
+
+`install.sh` n'active pas l'extension. Il ajoute les valeurs d'origine de tout ce qu'il
+modifie à `~/.config/tillingz/gsettings-backup`, sans écraser ce qui s'y trouve déjà.
+`./uninstall.sh` désactive l'extension, restaure toutes les valeurs de ce fichier (y compris
+le verrouillage sur `Super+L`), réactive tiling-assistant et retire le lien. Réglages :
+`gnome-extensions prefs tillingz@nzmonzmp.github.io` (pas, espace entre fenêtres, ratios,
+raccourcis).
+
+| Fichier | Rôle |
+|---|---|
+| `metadata.json`, `extension.js` | l'extension (ESM, GNOME 46) |
+| `schemas/…gschema.xml` | raccourcis, `ratios`, `step`, `gap`, `orientation-overrides` |
+| `prefs.js` | préférences libadwaita |
+| `install.sh`, `uninstall.sh` | installation, conflits de raccourcis, restauration |
+
 ---
 
 ## 1. Environnement cible (relevé sur la machine)
@@ -48,7 +99,7 @@ L'espace entre fenêtres vaut 0 par défaut et doit rester configurable.
 ### Séparateurs
 
 - **Un ratio par écran**, de 0.5 par défaut, borné entre 0.15 et 0.85.
-- Il est réglé au clavier par pas de **5 %**, valeur configurable.
+- Il est réglé au clavier par pas de **1 %**, valeur configurable.
 - **Il agit sur l'écran courant**, c'est-à-dire l'écran de la fenêtre active. S'il n'y a pas
   de fenêtre active, c'est l'écran sous le pointeur.
 - Quand le ratio change, **toutes les fenêtres placées dans les demi-zones de cet écran sont
@@ -65,10 +116,12 @@ géométrie :
 
 | Depuis | ← | → | ↑ | ↓ |
 |---|---|---|---|---|
-| G-`GAUCHE` | — | G-`DROITE` | — | — |
-| G-`DROITE` | G-`GAUCHE` | D-`HAUT`* | — | — |
-| D-`HAUT` | G-`DROITE` | — | — | D-`BAS` |
-| D-`BAS` | G-`DROITE` | — | D-`HAUT` | — |
+| G-`GAUCHE` | — | G-`DROITE` | G-plein | G-plein |
+| G-`DROITE` | G-`GAUCHE` | D-`HAUT`* | G-plein | G-plein |
+| G-plein | G-`GAUCHE` | G-`DROITE` | demi-zone d'avant | demi-zone d'avant |
+| D-`HAUT` | G-`DROITE` | — | D-plein | D-`BAS` |
+| D-`BAS` | G-`DROITE` | — | D-`HAUT` | D-plein |
+| D-plein | G-`DROITE` | demi-zone d'avant | D-`HAUT` | D-`BAS` |
 
 \* De G-`DROITE` vers la droite, choisir la demi-zone de l'écran de droite **la plus proche
 verticalement** du centre de la fenêtre. Ne pas coder les cas en dur : déduire les voisins
@@ -77,10 +130,17 @@ continue de marcher si les écrans changent.
 
 - **Fenêtre pas encore placée** : la première flèche la met dans la demi-zone de son écran
   qui est dans la direction demandée.
-- **Bascule plein écran** : une fenêtre en demi-zone passe en plein écran sur son écran ;
-  une deuxième pression la remet dans sa demi-zone d'avant. Il s'agit d'une **maximisation**
-  (`Meta.MaximizeFlags.BOTH`), pas du plein écran applicatif. Si on déplace une fenêtre
-  plein écran vers l'autre écran, elle y reste en plein écran.
+- **Plein écran par les flèches**, sans raccourci dédié. Une demi-zone poussée vers
+  l'extérieur de son écran, en haut ou en bas, passe en plein écran : ↑ depuis `HAUT`,
+  ↓ depuis `BAS`, ↑ ou ↓ depuis `GAUCHE` ou `DROITE`. Depuis le plein écran, une flèche
+  ramène dans la demi-zone qui est dans cette direction. Si la direction ne désigne
+  aucune demi-zone de l'écran (↑/↓ sur l'écran de gauche), la fenêtre revient dans sa
+  demi-zone d'avant. Si elle sort de l'écran (← sur l'écran de droite), la fenêtre va
+  dans la demi-zone la plus proche de l'écran voisin. Une fenêtre maximisée hors de
+  tillingz (double-clic sur la barre de titre…) compte comme plein écran. Il s'agit
+  d'une **maximisation** (`Meta.MaximizeFlags.BOTH`), pas du plein écran applicatif.
+- **Bascule plein écran / demi-zone** : action encore disponible, mais **sans raccourci
+  par défaut** (`toggle-full = []`). On peut lui en donner un dans les préférences.
 - **Remise à 50 %** du séparateur de l'écran courant.
 - **Fenêtres ignorées** : dialogues, fenêtres transitoires ou modales, fenêtres non
   redimensionnables, et tout ce qui n'est pas `Meta.WindowType.NORMAL`.
@@ -115,14 +175,20 @@ par main), sous firmware ZMK. Ce qui compte pour les raccourcis :
 | Fenêtre vers la zone ← | **Super + K** | Super + ← |
 | Fenêtre vers la zone ↓ | **Super + L** | Super + ↓ |
 | Fenêtre vers la zone → | **Super + M** | Super + → |
-| Bascule plein écran / demi-zone | **Super + J** | — |
-| Séparateur de l'écran courant vers la gauche / le haut | **Super + U** | — |
-| Séparateur de l'écran courant vers la droite / le bas | **Super + I** | — |
-| Séparateur de l'écran courant à 50 % | **Super + Y** | — |
+| Bascule plein écran / demi-zone | — (voir §2, les flèches suffisent) | — |
+| Séparateur de l'écran courant vers le haut | **Super + Maj + O** | — |
+| Séparateur de l'écran courant vers la gauche | **Super + Maj + K** | — |
+| Séparateur de l'écran courant vers le bas | **Super + Maj + L** | — |
+| Séparateur de l'écran courant vers la droite | **Super + Maj + M** | — |
+| Séparateur de l'écran courant à 50 % | **Super + I** | — |
 
-Logique : `O K L M` sont les positions des flèches de la couche Nav ; `U` et `I` sont au-dessus,
-`U` à gauche pour « rapetisser » et `I` à droite pour « agrandir » la première zone ;
-`J` est sous l'index droit au repos, pour l'action la plus fréquente. Tous ces raccourcis
+Logique : `O K L M` sont les positions des flèches de la couche Nav. Super seul déplace la
+fenêtre, Super + Maj déplace le séparateur dans la même direction. Seules les directions qui
+croisent la coupure agissent : `K`/`M` sur l'écran coupé verticalement, `O`/`L` sur l'écran
+coupé horizontalement. Les autres ne font rien. Maj + lettre reste acceptable, contrairement
+à Maj + flèche (une seule couche, pas de Nav). Les secondaires `Super+Maj+flèches` ne sont
+pas proposés : GNOME les utilise déjà pour `move-to-monitor-*`.
+Le plein écran passe par `O` et `L` (§2), ce qui laisse `J` libre. Tous ces raccourcis
 doivent être des clés GSettings (`as`) modifiables.
 
 ### Conflits avec GNOME 46 (relevés sur la machine)
@@ -138,7 +204,7 @@ doivent être des clés GSettings (`as`) modifiables.
 | `Super+Maj+flèches` | `move-to-monitor-*` | Pas touché |
 | `Super+Alt+flèches` | changer d'espace de travail / déplacer la vue d'ensemble | Pas touché, et pas utilisé |
 
-Libres sur la machine : `Super+U`, `Super+I`, `Super+J`, `Super+K`, `Super+Y`, et `Super+L` depuis le déplacement du verrouillage.
+Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`, `Super+J`, `Super+K`, `Super+Y`, et `Super+L` depuis le déplacement du verrouillage.
 
 Valeurs d'origine des deux réglages déjà modifiés à la main : `~/.config/tillingz/gsettings-backup`. `install.sh` doit compléter ce fichier, pas l'écraser, et `uninstall.sh` doit restaurer ces deux réglages aussi.
 
@@ -155,7 +221,7 @@ restaure.
   `glib-compile-schemas schemas/`. Clés :
   - les raccourcis (`as`) ;
   - `ratios`, en `a{sd}` avec le connecteur comme clé ;
-  - `step` (`d`, valeur 0.05) ;
+  - `step` (`d`, valeur 0.01) ;
   - `gap` (`i`, valeur 0) ;
   - `orientation-overrides`, en `a{ss}` (connecteur → `vertical`/`horizontal`).
 - **Raccourcis** : `Main.wm.addKeybinding(name, settings, Meta.KeyBindingFlags.NONE,
@@ -177,9 +243,21 @@ restaure.
 
 ### Tester sans casser la session
 
-- **Shell imbriqué** (GNOME 46) :
-  `MUTTER_DEBUG_NUM_DUMMY_MONITORS=2 MUTTER_DEBUG_DUMMY_MODE_SPECS=1920x1080 dbus-run-session -- gnome-shell --nested --wayland`
-  Les variables simulent deux écrans. Vérifier la syntaxe exacte sur GNOME 46.
+- **Shell sans écran** (vérifié sur GNOME 46.0) : deux écrans virtuels, réglages isolés
+  dans un fichier (`GSETTINGS_BACKEND=keyfile`) pour ne pas toucher à la vraie session.
+  ```sh
+  T=$(mktemp -d); mkdir -p $T/run $T/data/gnome-shell/extensions $T/config/glib-2.0/settings
+  chmod 700 $T/run
+  ln -s "$PWD" $T/data/gnome-shell/extensions/tillingz@nzmonzmp.github.io
+  printf "[org/gnome/shell]\nenabled-extensions=['tillingz@nzmonzmp.github.io']\n" \
+    > $T/config/glib-2.0/settings/keyfile
+  env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=$T/run XDG_DATA_HOME=$T/data \
+    XDG_CONFIG_HOME=$T/config GSETTINGS_BACKEND=keyfile dbus-run-session -- \
+    gnome-shell --headless --wayland --no-x11 --wayland-display tz-test \
+    --virtual-monitor 1920x1080 --virtual-monitor 1200x1920
+  ```
+  Les clients se lancent avec `XDG_RUNTIME_DIR=$T/run WAYLAND_DISPLAY=tz-test`.
+  Mutter range les écrans virtuels côte à côte, alignés en haut.
 - **Installation de développement** : lien symbolique du dépôt vers
   `~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io`. Sous Wayland, une
   nouvelle extension n'est chargée qu'**après une déconnexion puis une reconnexion**.
@@ -201,13 +279,15 @@ redimensionnement à la souris qui fait suivre la fenêtre voisine (le bonus du 
 
 ## 6. Critères d'acceptation
 
-1. Avec deux fenêtres côte à côte sur l'écran de gauche, `Super+U` et `Super+I` déplacent le
-   séparateur : les deux fenêtres se redimensionnent ensemble, sans trou ni chevauchement.
-2. Sur l'écran de droite, les mêmes raccourcis déplacent la coupure horizontale.
+1. Avec deux fenêtres côte à côte sur l'écran de gauche, `Super+Maj+K` et `Super+Maj+M`
+   déplacent le séparateur : les deux fenêtres se redimensionnent ensemble, sans trou ni chevauchement.
+2. Sur l'écran de droite, `Super+Maj+O` et `Super+Maj+L` déplacent la coupure horizontale.
 3. `Super+K/M/O/L` font
    passer une fenêtre de zone en zone, y compris d'un écran à l'autre.
-4. `Super+J` bascule entre plein écran et demi-zone, et la fenêtre retrouve sa demi-zone
-   d'avant.
+4. `Super+O` depuis `HAUT` et `Super+L` depuis `BAS` passent en plein écran. Depuis le plein
+   écran, `Super+K/M/O/L` ramènent dans la demi-zone correspondante. Sur l'écran de gauche,
+   `Super+O` ou `Super+L` font l'aller-retour avec la demi-zone d'avant.
 5. Les ratios sont conservés après une déconnexion puis une reconnexion.
 6. Désactiver l'extension ne laisse ni raccourci ni signal actif, et `uninstall.sh`
    restaure les raccourcis GNOME d'origine.
+gnome-extensions enable tillingz@nzmonzmp.github.io

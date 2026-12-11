@@ -1,0 +1,9 @@
+{
+  "uuid": "tillingz@nzmonzmp.github.io",
+  "name": "tillingz",
+  "description": "Quatre zones fixes sur deux écrans, des séparateurs ajustables au clavier, et des fenêtres qui passent d'une zone à l'autre au clavier.",
+  "shell-version": ["46"],
+  "settings-schema": "org.gnome.shell.extensions.tillingz",
+  "url": "https://github.com/nzmonzmp/tillingz",
+  "version": 1
+}
