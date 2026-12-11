@@ -1,15 +1,16 @@
 # tillingz
 
-Extension GNOME Shell minimaliste : **chaque écran est coupé en deux zones**, le séparateur se
-règle au clavier, et les fenêtres passent d'une zone à l'autre, et d'un écran à l'autre, au
-clavier ou à la souris.
+Extension GNOME Shell minimaliste : **chaque écran est découpé en zones par des
+séparateurs** que l'on ajoute, retire et déplace au clavier, et les fenêtres passent d'une
+zone à l'autre, et d'un écran à l'autre, au clavier ou à la souris.
 
-Rien d'autre : pas de tiling automatique, pas d'arbre de conteneurs, pas de lanceur. Une
-fenêtre que vous ne rangez pas reste une fenêtre GNOME ordinaire.
+Rien d'autre : pas de tiling automatique, pas de lanceur. Une fenêtre que vous ne rangez
+pas reste une fenêtre GNOME ordinaire.
 
-- **Deux zones par écran** : un écran paysage est coupé verticalement (gauche / droite), un
-  écran portrait horizontalement (haut / bas). Chaque écran a aussi une position plein écran.
-- **Séparateur réglable au clavier**, écran par écran, avec un ratio mémorisé. Les deux
+- **Deux zones par écran au départ** : un écran paysage est coupé verticalement (gauche /
+  droite), un écran portrait horizontalement (haut / bas). Chaque zone peut être recoupée,
+  et chaque écran a aussi une position plein écran.
+- **Séparateurs réglables au clavier**, avec une disposition mémorisée par écran. Les
   fenêtres de part et d'autre se redimensionnent ensemble.
 - **Déplacement au clavier** de zone en zone, à travers les écrans, et **focus
   directionnel**.
@@ -67,6 +68,7 @@ Avant toute modification, la valeur d'origine est ajoutée à
 | Moitié gauche / droite (`Super+←` / `Super+→`) | retirés |
 | Espace de travail précédent / suivant (`Super+Alt+←` / `→`) | retirés ; `Super+PgPréc/PgSuiv` et `Ctrl+Alt+←/→` restent |
 | Vue d'ensemble haut / bas (`Super+Alt+↑` / `↓`) | retirés ; `Super` et `Super+A` restent |
+| Changer de configuration d'écrans (`Super+P`) | `Super+P` retiré ; la touche `XF86Display` reste |
 
 Par ailleurs, **tant que l'extension est active**, le collage natif de GNOME aux bords de
 l'écran (`org.gnome.mutter edge-tiling`) est coupé, car tillingz le remplace. Il est
@@ -86,17 +88,29 @@ coupée, et retire le lien.
 
 ### Zones
 
-Chaque écran est coupé en deux **demi-zones**. Par défaut, la coupure suit la plus grande
-dimension de l'écran :
+Au départ, chaque écran est coupé en deux zones. La coupure suit la plus grande dimension
+de l'écran :
 
 - écran **paysage** : coupure verticale, zones **GAUCHE** et **DROITE** ;
 - écran **portrait** : coupure horizontale, zones **HAUT** et **BAS**.
 
-Le sens de la coupure se choisit écran par écran dans les préférences (section « Coupure
-des écrans ») : un écran paysage peut ainsi être coupé en haut / bas.
+Le sens de cette première coupure se choisit écran par écran dans les préférences (section
+« Coupure des écrans ») : un écran paysage peut ainsi être coupé en haut / bas.
+
+Chaque zone peut ensuite être **recoupée** : `Super+P` coupe la zone de la fenêtre active
+en gauche / droite, `Super+I` en haut / bas. Par exemple, sur un écran GAUCHE | DROITE,
+`Super+I` depuis DROITE donne trois zones : GAUCHE, et DROITE coupée en haut / bas. La
+fenêtre active va dans la première moitié (gauche ou haut). Une zone n'est pas recoupée si
+ses moitiés feraient moins de 300 px.
+
+`Super+Maj+P` retire le séparateur vertical le plus proche de la zone active, `Super+Maj+I`
+le séparateur horizontal : la zone active s'étend sur la place libérée, et les fenêtres de
+l'autre côté vont dans la zone qui recouvre leur ancien emplacement. On peut retirer tous
+les séparateurs d'un écran : il n'a plus alors qu'une zone.
 
 S'y ajoute une position **plein écran** (fenêtre maximisée) par écran. Les zones suivent la
-zone de travail de l'écran : la barre du haut et le dock ne sont pas recouverts.
+zone de travail de l'écran : la barre du haut et le dock ne sont pas recouverts. La
+disposition de chaque écran est mémorisée.
 
 ### Raccourcis
 
@@ -108,7 +122,10 @@ split. Les flèches marchent aussi.
 |---|---|---|
 | Fenêtre vers la zone ↑ / ← / ↓ / → | `Super + O / K / L / M` | `Super + ↑ / ← / ↓ / →` |
 | Séparateur vers ↑ / ← / ↓ / → | `Super + Maj + O / K / L / M` | — |
-| Séparateur à 50 % | `Super + I` | — |
+| Couper la zone en gauche / droite | `Super + P` | — |
+| Couper la zone en haut / bas | `Super + I` | — |
+| Retirer le séparateur vertical / horizontal le plus proche | `Super + Maj + P` / `Super + Maj + I` | — |
+| Uniformiser les zones de l'écran | `Super + U` | — |
 | Focus vers la fenêtre ↑ / ← / ↓ / → | `Super + Alt + O / K / L / M` | `Super + Alt + ↑ / ← / ↓ / →` |
 | Bascule plein écran / demi-zone | aucun par défaut | à définir dans les préférences |
 
@@ -116,22 +133,26 @@ Tous les raccourcis se changent dans les préférences.
 
 **Déplacer une fenêtre**
 
-- Une fenêtre pas encore rangée va dans la demi-zone de son écran qui est dans la
-  direction demandée (ou en plein écran : `↑` / `↓` sur un écran coupé verticalement).
-- Une fenêtre rangée passe à la demi-zone voisine dans cette direction, **y compris sur
-  l'écran d'à côté**. Les voisins sont déduits de la position réelle des écrans.
-- Pousser une demi-zone vers l'extérieur de son écran, en haut ou en bas, la met **en plein
-  écran** : `↑` depuis HAUT, `↓` depuis BAS, `↑` ou `↓` depuis GAUCHE ou DROITE. Depuis le
-  plein écran, une flèche la ramène dans la demi-zone de cette direction, ou dans sa
-  demi-zone d'avant.
+- Une fenêtre pas encore rangée va dans la zone de son écran qui est dans la direction
+  demandée (ou en plein écran : `↑` / `↓` quand toutes les zones touchent le haut et le
+  bas, comme sur un écran coupé en gauche / droite).
+- Une fenêtre rangée passe à la zone voisine dans cette direction, **y compris sur l'écran
+  d'à côté**. Les voisines sont déduites de la position réelle des zones et des écrans.
+- Une zone sans voisine au-dessus (ou au-dessous) sur son écran passe **en plein écran**
+  avec `↑` (ou `↓`) : `↑` depuis HAUT, `↓` depuis BAS, `↑` ou `↓` depuis GAUCHE ou DROITE.
+  Depuis le plein écran, une flèche ramène dans la zone qui est de ce côté de l'écran, ou
+  dans la zone d'avant si toutes en sont.
 - Une fenêtre maximisée autrement (double-clic sur la barre de titre…) compte comme plein
   écran.
 
-**Séparateur** : il agit sur l'écran de la fenêtre active. Seules les directions qui
-croisent la coupure ont un effet : `←` / `→` sur un écran coupé verticalement, `↑` / `↓` sur
-un écran coupé horizontalement. Les fenêtres des deux zones, sur tous les espaces de
-travail, se redimensionnent ensemble. Le ratio est mémorisé par écran. Il reste entre 25 % et 75 % par défaut ; cette limite se
-règle dans les préférences, séparément pour les coupures gauche / droite et haut / bas.
+**Séparateur** : `Super+Maj+K` / `M` déplacent le séparateur vertical le plus proche de la
+zone de la fenêtre active, `Super+Maj+O` / `L` le séparateur horizontal le plus proche. S'il
+n'y en a pas dans ce sens, rien ne se passe. Les fenêtres des zones concernées, sur tous les
+espaces de travail, se redimensionnent ensemble. Chaque séparateur partage sa place entre
+25 % et 75 % par défaut ; cette limite se règle dans les préférences, séparément pour les
+séparateurs verticaux et horizontaux. `Super+U` uniformise les zones de l'écran : les
+zones côte à côte prennent la même largeur, celles empilées la même hauteur (par exemple
+trois colonnes à un tiers chacune).
 Le séparateur s'arrête plus tôt si une fenêtre visible refuse d'être plus petite (taille
 minimale imposée par l'application) : il recule jusqu'à la taille qu'elle accepte.
 
@@ -145,15 +166,15 @@ La souris garde son comportement habituel : un clic donne le focus, et une fenê
 
 - **Glisser contre un bord** : lâchée à moins de 16 px d'un bord d'écran, une fenêtre est
   rangée dans une zone. Pendant le glissement, un aperçu montre où elle ira.
-  - écran coupé verticalement : bord gauche → GAUCHE, bord droit → DROITE, bord du haut →
-    plein écran ;
-  - écran coupé horizontalement : bord du haut → HAUT, bord du bas → BAS, bords gauche et
-    droit → la demi-zone sous le pointeur.
+  - bord gauche ou droit : la zone qui touche ce bord sous le pointeur ;
+  - bord du haut : la zone du haut sous le pointeur, ou le plein écran si cette zone occupe
+    toute la hauteur (écran coupé en gauche / droite) ;
+  - bord du bas : la zone du bas sous le pointeur, sauf si elle occupe toute la hauteur.
 
   Le bord commun à deux écrans compte aussi. Comme le pointeur le traverse, il faut lâcher
   la fenêtre dans la bande de 16 px.
-- **Redimensionner** une fenêtre rangée le long du séparateur déplace le séparateur, et la
-  fenêtre voisine suit.
+- **Redimensionner** une fenêtre rangée le long d'un séparateur déplace ce séparateur, et
+  les fenêtres voisines suivent.
 
 ### Mémoire des fenêtres
 
@@ -187,10 +208,12 @@ disponibles :
 
 - **Disposition** : pas du séparateur (1 % par défaut), espace entre les fenêtres (0 px par
   défaut), limite du séparateur pour chaque sens de coupure (25 % par défaut) ;
-- **Coupure des écrans** : pour chaque écran, automatique, gauche / droite ou haut / bas.
+- **Coupure des écrans** : pour chaque écran, sens de la première coupure : automatique,
+  gauche / droite ou haut / bas.
   Les fenêtres rangées sur cet écran sont replacées tout de suite ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
-- **Ratios mémorisés** : le ratio de chaque écran, et une remise à 50 % ;
+- **Dispositions mémorisées** : les zones de chaque écran, avec un retour à la disposition
+  par défaut écran par écran ou pour tous ;
 - **Raccourcis** : tous, au format GTK (`<Super>o`), plusieurs séparés par des virgules.
 
 Les réglages sont aussi accessibles en ligne de commande, depuis le dossier du dépôt. Par
@@ -217,9 +240,10 @@ gsettings --schemadir schemas set org.gnome.shell.extensions.tillingz \
 - Les fenêtres d'une même application sont reconnues **par leur ordre d'ouverture**. Si une
   application rouvre ses fenêtres dans un autre ordre que la fois précédente, leurs places
   peuvent s'échanger.
-- Les zones ne dépendent pas de l'espace de travail : le ratio d'un écran vaut pour tous
-  ses espaces de travail.
-- Une seule coupure par écran : pas de trois colonnes ni de grille.
+- Les zones ne dépendent pas de l'espace de travail : la disposition d'un écran vaut pour
+  tous ses espaces de travail.
+- Une zone se coupe toujours en deux : trois colonnes égales demandent d'ajuster un
+  séparateur à la main.
 
 ## Développement
 

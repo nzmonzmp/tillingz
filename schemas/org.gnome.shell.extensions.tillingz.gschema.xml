@@ -43,8 +43,24 @@
       <summary>Séparateur vertical de l'écran courant vers la droite</summary>
     </key>
     <key name="ratio-reset" type="as">
+      <default><![CDATA[['<Super>u']]]></default>
+      <summary>Uniformiser les zones de l'écran courant</summary>
+    </key>
+    <key name="split-vertical" type="as">
+      <default><![CDATA[['<Super>p']]]></default>
+      <summary>Couper la zone active en gauche / droite</summary>
+    </key>
+    <key name="split-horizontal" type="as">
       <default><![CDATA[['<Super>i']]]></default>
-      <summary>Séparateur de l'écran courant à 50 %</summary>
+      <summary>Couper la zone active en haut / bas</summary>
+    </key>
+    <key name="unsplit-vertical" type="as">
+      <default><![CDATA[['<Super><Shift>p']]]></default>
+      <summary>Retirer le séparateur vertical le plus proche de la zone active</summary>
+    </key>
+    <key name="unsplit-horizontal" type="as">
+      <default><![CDATA[['<Super><Shift>i']]]></default>
+      <summary>Retirer le séparateur horizontal le plus proche de la zone active</summary>
     </key>
     <key name="focus-up" type="as">
       <default><![CDATA[['<Super><Alt>o', '<Super><Alt>Up']]]></default>
@@ -64,10 +80,15 @@
     </key>
 
     <!-- Réglages -->
+    <key name="layouts" type="s">
+      <default>'{}'</default>
+      <summary>Disposition des zones, par connecteur</summary>
+      <description>JSON : connecteur → arbre. Un séparateur est {split: v (gauche / droite) ou h (haut / bas), ratio: part de a, a, b}, une zone est {}. Un écran absent a un séparateur dans le sens de sa coupure, au ratio de « ratios » (ou 0.5).</description>
+    </key>
     <key name="ratios" type="a{sd}">
       <default>{}</default>
-      <summary>Ratio du séparateur, par connecteur</summary>
-      <description>Part de la première zone (gauche ou haut), bornée par ratio-limit-vertical ou ratio-limit-horizontal selon la coupure. Un écran absent vaut 0.5.</description>
+      <summary>Ancien ratio du séparateur, par connecteur</summary>
+      <description>Remplacé par « layouts ». Lu seulement pour un écran sans disposition enregistrée.</description>
     </key>
     <key name="ratio-limit-vertical" type="d">
       <range min="0.05" max="0.45"/>

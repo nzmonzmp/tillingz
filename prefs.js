@@ -18,7 +18,11 @@ const SHORTCUTS = [
     ['separator-left', 'Séparateur vers la gauche (écran coupé verticalement)'],
     ['separator-down', 'Séparateur vers le bas (écran coupé horizontalement)'],
     ['separator-right', 'Séparateur vers la droite (écran coupé verticalement)'],
-    ['ratio-reset', 'Séparateur à 50 %'],
+    ['ratio-reset', 'Uniformiser les zones de l\'écran'],
+    ['split-vertical', 'Couper la zone en gauche / droite'],
+    ['split-horizontal', 'Couper la zone en haut / bas'],
+    ['unsplit-vertical', 'Retirer le séparateur vertical le plus proche'],
+    ['unsplit-horizontal', 'Retirer le séparateur horizontal le plus proche'],
     ['focus-up', 'Focus sur la fenêtre du haut'],
     ['focus-left', 'Focus sur la fenêtre de gauche'],
     ['focus-down', 'Focus sur la fenêtre du bas'],
@@ -188,36 +192,75 @@ export default class TillingzPreferences extends ExtensionPreferences {
         const memoryId = settings.connect('changed::window-memory', fillMemory);
         window.connect('close-request', () => settings.disconnect(memoryId));
 
-        // Ratios mémorisés
-        const ratios = new Adw.PreferencesGroup({
-            title: 'Ratios mémorisés',
-            description: 'Part de la première zone (gauche ou haut), par écran.',
+        // Dispositions mémorisées
+        const layoutsGroup = new Adw.PreferencesGroup({
+            title: 'Dispositions mémorisées',
+            description: 'Zones et séparateurs de chaque écran.',
         });
-        page.add(ratios);
-        const resetAll = new Gtk.Button({label: 'Tout remettre à 50 %', valign: Gtk.Align.CENTER});
-        resetAll.connect('clicked', () =>
-            settings.set_value('ratios', new GLib.Variant('a{sd}', {})));
-        ratios.set_header_suffix(resetAll);
+        page.add(layoutsGroup);
+        const resetAll = new Gtk.Button({label: 'Tout réinitialiser', valign: Gtk.Align.CENTER});
+        resetAll.connect('clicked', () => {
+            settings.set_value('ratios', new GLib.Variant('a{sd}', {}));
+            settings.set_string('layouts', '{}');
+        });
+        layoutsGroup.set_header_suffix(resetAll);
 
-        const rows = [];
-        const fillRatios = () => {
-            for (const row of rows.splice(0))
-                ratios.remove(row);
-            const entries = Object.entries(settings.get_value('ratios').deep_unpack());
+        const layoutRows = [];
+        const describe = tree => {
+            let zones = 0;
+            const ratios = [];
+            const walk = (n, depth) => {
+                if (!n || !n.split) {
+                    zones++;
+                    return;
+                }
+                if (depth === 0)
+                    ratios.push(`${n.split === 'v' ? 'gauche / droite' : 'haut / bas'} à ${Math.round(n.ratio * 100)} %`);
+                walk(n.a, depth + 1);
+                walk(n.b, depth + 1);
+            };
+            walk(tree, 0);
+            return `${zones} zone${zones > 1 ? 's' : ''}${ratios.length ? `, coupure ${ratios[0]}` : ''}`;
+        };
+        const fillLayouts = () => {
+            for (const row of layoutRows.splice(0))
+                layoutsGroup.remove(row);
+            let layouts = {};
+            try {
+                layouts = JSON.parse(settings.get_string('layouts')) ?? {};
+            } catch {}
+            const entries = Object.entries(layouts);
             if (entries.length === 0)
-                entries.push(['Aucun écran réglé', null]);
-            for (const [connector, value] of entries) {
+                entries.push(['Disposition par défaut sur tous les écrans', null]);
+            for (const [connector, tree] of entries) {
                 const row = new Adw.ActionRow({
                     title: connector,
-                    subtitle: value === null ? '' : `${Math.round(value * 100)} %`,
+                    subtitle: tree === null ? '' : describe(tree),
                 });
-                rows.push(row);
-                ratios.add(row);
+                if (tree !== null) {
+                    const reset = new Gtk.Button({
+                        icon_name: 'edit-undo-symbolic',
+                        tooltip_text: 'Revenir à la disposition par défaut',
+                        valign: Gtk.Align.CENTER,
+                        css_classes: ['flat'],
+                    });
+                    reset.connect('clicked', () => {
+                        const current = JSON.parse(settings.get_string('layouts'));
+                        delete current[connector];
+                        settings.set_string('layouts', JSON.stringify(current));
+                        const ratios = settings.get_value('ratios').deep_unpack();
+                        delete ratios[connector];
+                        settings.set_value('ratios', new GLib.Variant('a{sd}', ratios));
+                    });
+                    row.add_suffix(reset);
+                }
+                layoutRows.push(row);
+                layoutsGroup.add(row);
             }
         };
-        fillRatios();
-        const ratiosId = settings.connect('changed::ratios', fillRatios);
-        window.connect('close-request', () => settings.disconnect(ratiosId));
+        fillLayouts();
+        const layoutsId = settings.connect('changed::layouts', fillLayouts);
+        window.connect('close-request', () => settings.disconnect(layoutsId));
 
         // Raccourcis (texte libre, plusieurs séparés par des virgules)
         const keys = new Adw.PreferencesGroup({

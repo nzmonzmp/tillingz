@@ -189,7 +189,34 @@ Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`
 (il complète ce fichier sans l'écraser) avant de les changer, et `uninstall.sh` les
 restaure.
 
-## 4. Implémentation (GNOME 46)
+### Séparateurs multiples (ajout ultérieur)
+
+Chaque zone peut être recoupée : `Super+P` en gauche / droite, `Super+I` en haut / bas ;
+`Super+Maj+P` / `Super+Maj+I` retirent le séparateur vertical / horizontal le plus proche
+de la zone active (la zone active s'étend sur toute la place du séparateur retiré). La remise
+à 50 % devient « uniformiser » sur `Super+U` : chaque séparateur de l'écran partage sa place
+au prorata du nombre de colonnes (ou de rangées) de chaque côté, pour des zones de même
+taille (dans les limites du séparateur).
+
+- **Modèle** : la disposition d'un écran est un arbre binaire, enregistré en JSON dans la
+  clé `layouts` (connecteur → arbre). Un séparateur est `{split: 'v' | 'h', ratio, a, b}`
+  (`v` : `a` à gauche, `b` à droite ; `h` : `a` en haut, `b` en bas), une zone est `{}`. Une
+  zone est désignée par son chemin depuis la racine (`'a'`, `'ba'`…, `''` sans séparateur) :
+  c'est ce que retiennent la table de suivi et la mémoire des fenêtres. Les anciennes
+  demi-zones `first` / `second` deviennent `a` / `b`, et l'ancienne clé `ratios` donne le
+  ratio de la racine tant qu'un écran n'a pas de disposition enregistrée.
+- **Chemins devenus invalides** : une zone coupée depuis renvoie à sa première moitié, une
+  zone fusionnée à la zone qui la contient (`normalizePath`).
+- **Séparateur visé** par `Super+Maj+flèche` et `Super+Maj+P/I` : l'ancêtre le plus proche de
+  la zone active ayant le bon sens.
+- **Déplacements** : la règle « ↑ ↓ vers l'extérieur → plein écran » devient « pas de zone
+  voisine dans cette direction sur le même écran ». Depuis le plein écran, la flèche ramène
+  dans la zone de ce côté de l'écran ; si toutes les zones touchent ce côté, ← → passent à
+  l'écran voisin et ↑ ↓ ramènent à la zone d'avant. Ces règles redonnent exactement le
+  tableau du §2 avec deux zones par écran.
+- **Coupure de l'écran** (`orientation-overrides`) : elle fixe le sens de la racine.
+
+
 
 - **Format** : extension ESM (GNOME ≥ 45). `metadata.json` avec `"shell-version": ["46"]`,
   `extension.js` qui exporte `default class extends Extension` avec `enable()` et `disable()`.

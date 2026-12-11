@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 nzmonzmp
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// tillingz : deux zones par écran, séparateurs ajustables au clavier.
+// tillingz : des zones par écran, découpées par des séparateurs ajustables
+// au clavier.
 // Voir README.md pour l'usage et DESIGN.md pour le fonctionnement détaillé.
 
 import Clutter from 'gi://Clutter';
@@ -14,7 +15,8 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const HALVES = ['first', 'second'];
+// Taille minimale (px) d'une zone créée par un nouveau séparateur.
+const MIN_ZONE_PX = 300;
 // Délais (ms) des vérifications après un placement. Ils s'allongent : une
 // application qui a reçu une rafale de tailles (séparateur déplacé en
 // répétition) peut mettre près d'une seconde à rattraper la dernière.
@@ -111,6 +113,160 @@ function nearestInDirection(src, candidates, dir, ref, tol) {
     return best;
 }
 
+// ------------------------------------------------------------------ dispositions
+//
+// La disposition d'un écran est un arbre binaire. Un nœud interne est un
+// séparateur {split: 'v' | 'h', ratio, a, b} : 'v' coupe en gauche (a) /
+// droite (b), 'h' en haut (a) / bas (b), et `ratio` est la part de `a`. Une
+// feuille ({}) est une zone. Une zone est désignée par son chemin depuis la
+// racine, fait de 'a' et de 'b' ('' si l'écran n'a aucun séparateur).
+
+const isLeaf = n => !n || !n.split;
+
+function cloneTree(n) {
+    return isLeaf(n) ? {} : {split: n.split, ratio: n.ratio, a: cloneTree(n.a), b: cloneTree(n.b)};
+}
+
+function validTree(n, depth = 0) {
+    if (!n || typeof n !== 'object' || Array.isArray(n) || depth > 12)
+        return false;
+    if (!n.split)
+        return true;
+    return (n.split === 'v' || n.split === 'h') && typeof n.ratio === 'number' &&
+        validTree(n.a, depth + 1) && validTree(n.b, depth + 1);
+}
+
+function nodeAt(tree, path) {
+    let n = tree;
+    for (const c of path) {
+        if (isLeaf(n))
+            return null;
+        n = n[c];
+    }
+    return n;
+}
+
+// Arbre où le nœud `path` est remplacé par `node`.
+function withNode(tree, path, node) {
+    if (path === '')
+        return node;
+    const parent = nodeAt(tree, path.slice(0, -1));
+    parent[path.at(-1)] = node;
+    return tree;
+}
+
+// Chemin de zone valide le plus proche de `path` : la zone qui le contient
+// si des séparateurs ont été retirés, sa première sous-zone si la zone a été
+// coupée depuis.
+function normalizePath(tree, path) {
+    let n = tree;
+    let out = '';
+    for (const c of path ?? '') {
+        if (isLeaf(n) || (c !== 'a' && c !== 'b'))
+            break;
+        n = n[c];
+        out += c;
+    }
+    while (!isLeaf(n)) {
+        n = n.a;
+        out += 'a';
+    }
+    return out;
+}
+
+function splitArea(node, area) {
+    const [pos, size] = node.split === 'v' ? ['x', 'width'] : ['y', 'height'];
+    const s = area[pos] + Math.round(area[size] * node.ratio);
+    const a = {...area};
+    const b = {...area};
+    a[size] = s - area[pos];
+    b[pos] = s;
+    b[size] = area[pos] + area[size] - s;
+    return [a, b];
+}
+
+// Zones de l'arbre : [{path, raw}], `raw` étant le rectangle sans espaces.
+function treeLeaves(node, area, path = '', out = []) {
+    if (isLeaf(node)) {
+        out.push({path, raw: area});
+    } else {
+        const [a, b] = splitArea(node, area);
+        treeLeaves(node.a, a, `${path}a`, out);
+        treeLeaves(node.b, b, `${path}b`, out);
+    }
+    return out;
+}
+
+// Rectangle (sans espaces) du nœud `path`.
+function nodeArea(tree, path, area) {
+    let n = tree;
+    let r = area;
+    for (const c of path) {
+        const [a, b] = splitArea(n, r);
+        r = c === 'a' ? a : b;
+        n = n[c];
+    }
+    return r;
+}
+
+// Séparateur d'orientation `orient` le plus proche au-dessus de la zone
+// `path` (et dont la zone est du côté `side`, si donné), ou null.
+function ancestorSplit(tree, path, orient, side = null) {
+    for (let i = path.length - 1; i >= 0; i--) {
+        const p = path.slice(0, i);
+        const n = nodeAt(tree, p);
+        if (n?.split === orient && (side === null || path[i] === side))
+            return p;
+    }
+    return null;
+}
+
+function containsPoint(r, p) {
+    return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
+}
+
+// Distance d'un point à un rectangle, puis à son centre (pour départager).
+function pointScore(r, p) {
+    const c = center(r);
+    return [
+        distToInterval(p.x, r.x, r.x + r.width) + distToInterval(p.y, r.y, r.y + r.height),
+        Math.abs(p.x - c.x) + Math.abs(p.y - c.y),
+    ];
+}
+
+function closestTo(items, p, rectOfItem) {
+    let best = null;
+    let bestScore = null;
+    for (const item of items) {
+        const score = pointScore(rectOfItem(item), p);
+        if (!bestScore || score[0] < bestScore[0] ||
+            (score[0] === bestScore[0] && score[1] < bestScore[1])) {
+            best = item;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+function leafAt(tree, area, p) {
+    const leaves = treeLeaves(tree, area);
+    return (leaves.find(l => containsPoint(l.raw, p)) ?? closestTo(leaves, p, l => l.raw)).path;
+}
+
+// Retire l'espace entre les fenêtres : `gap` au bord de la zone de travail,
+// la moitié de chaque côté d'un séparateur.
+function insetRect(raw, wa, gap) {
+    const x1 = raw.x === wa.x ? raw.x + gap : raw.x + Math.ceil(gap / 2);
+    const y1 = raw.y === wa.y ? raw.y + gap : raw.y + Math.ceil(gap / 2);
+    const right = raw.x + raw.width;
+    const bottom = raw.y + raw.height;
+    const x2 = right === wa.x + wa.width ? right - gap : right - Math.floor(gap / 2);
+    const y2 = bottom === wa.y + wa.height ? bottom - gap : bottom - Math.floor(gap / 2);
+    return {x: x1, y: y1, width: Math.max(1, x2 - x1), height: Math.max(1, y2 - y1)};
+}
+
+const round3 = v => Math.round(v * 1000) / 1000;
+
 export default class TillingzExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
@@ -137,11 +293,13 @@ export default class TillingzExtension extends Extension {
             (_d, win, op) => this._onGrabEnd(win, op));
         this._connect(global.display, 'window-created',
             (_d, win) => this._onWindowCreated(win));
-        for (const key of ['gap', 'orientation-overrides', 'ratios',
+        for (const key of ['gap', 'layouts', 'ratios',
             'ratio-limit-vertical', 'ratio-limit-horizontal']) {
             this._connect(this._settings, `changed::${key}`,
                 () => this._reapplyAll());
         }
+        this._connect(this._settings, 'changed::orientation-overrides',
+            () => this._onOverridesChanged());
 
         this._refreshConnectors();
     }
@@ -218,6 +376,10 @@ export default class TillingzExtension extends Extension {
             'separator-down': () => this._moveSeparator('down'),
             'separator-right': () => this._moveSeparator('right'),
             'ratio-reset': () => this._resetRatio(),
+            'split-vertical': () => this._splitZone('v'),
+            'split-horizontal': () => this._splitZone('h'),
+            'unsplit-vertical': () => this._unsplitZone('v'),
+            'unsplit-horizontal': () => this._unsplitZone('h'),
             'focus-up': () => this._focusDirection('up'),
             'focus-left': () => this._focusDirection('left'),
             'focus-down': () => this._focusDirection('down'),
@@ -309,104 +471,229 @@ export default class TillingzExtension extends Extension {
         return this._monitor(index >= 0 ? index : 0);
     }
 
-    // ---------------------------------------------------------------- ratios
+    // ----------------------------------------------------------- dispositions
 
-    _ratios() {
-        return this._settings.get_value('ratios').deep_unpack();
+    _layouts() {
+        try {
+            const l = JSON.parse(this._settings.get_string('layouts'));
+            return l && typeof l === 'object' && !Array.isArray(l) ? l : {};
+        } catch {
+            return {};
+        }
     }
 
-    // Bornes du ratio : [limite, 1 - limite], la limite dépendant du sens de
-    // la coupure de l'écran (réglages ratio-limit-vertical / -horizontal).
-    _ratioBounds(connector) {
-        const index = this._indexOf(connector);
-        const cut = index >= 0 ? this._monitor(index).cut : 'vertical';
-        const limit = this._settings.get_double(`ratio-limit-${cut}`);
+    // Disposition de l'écran `mon` (copie modifiable). Par défaut : un
+    // séparateur dans le sens de la coupure de l'écran, au ratio de
+    // l'ancienne clé `ratios` s'il y en a un.
+    _layout(mon) {
+        const stored = this._layouts()[mon.connector];
+        if (validTree(stored))
+            return cloneTree(stored);
+        const split = mon.cut === 'vertical' ? 'v' : 'h';
+        const old = this._settings.get_value('ratios').deep_unpack()[mon.connector];
+        const [lo, hi] = this._ratioBounds(split);
+        const ratio = typeof old === 'number' ? clamp(old, lo, hi) : 0.5;
+        return {split, ratio, a: {}, b: {}};
+    }
+
+    // Enregistre la disposition ; changed::layouts replace les fenêtres.
+    // Renvoie faux si rien n'a changé (aucun signal émis).
+    _saveLayout(mon, tree) {
+        const layouts = this._layouts();
+        layouts[mon.connector] = tree;
+        const text = JSON.stringify(layouts);
+        if (text === this._settings.get_string('layouts'))
+            return false;
+        this._settings.set_string('layouts', text);
+        return true;
+    }
+
+    // Le sens de la coupure principale suit le réglage de l'écran.
+    _onOverridesChanged() {
+        const layouts = this._layouts();
+        let changed = false;
+        for (const mon of this._monitors()) {
+            const tree = layouts[mon.connector];
+            const split = mon.cut === 'vertical' ? 'v' : 'h';
+            if (validTree(tree) && tree.split && tree.split !== split) {
+                tree.split = split;
+                changed = true;
+            }
+        }
+        if (changed)
+            this._settings.set_string('layouts', JSON.stringify(layouts));
+        else
+            this._reapplyAll();
+    }
+
+    // Bornes du ratio d'un séparateur : [limite, 1 - limite], selon son sens.
+    _ratioBounds(orient) {
+        const limit = this._settings.get_double(
+            `ratio-limit-${orient === 'v' ? 'vertical' : 'horizontal'}`);
         return [limit, 1 - limit];
-    }
-
-    _ratio(connector) {
-        const r = this._ratios()[connector];
-        const [lo, hi] = this._ratioBounds(connector);
-        return typeof r === 'number' ? clamp(r, lo, hi) : 0.5;
     }
 
     // `user` : changement demandé par l'utilisateur. On retient d'où venait
     // le séparateur, pour pouvoir y revenir si une fenêtre refuse sa taille
     // (voir _onRefused).
-    _setRatio(connector, ratio, user = true) {
-        const ratios = this._ratios();
-        const [lo, hi] = this._ratioBounds(connector);
-        const value = Math.round(clamp(ratio, lo, hi) * 1000) / 1000;
+    _setNodeRatio(mon, tree, nodePath, ratio, user = true) {
+        const node = nodeAt(tree, nodePath);
+        const [lo, hi] = this._ratioBounds(node.split);
         if (user)
-            this._lastMove = {connector, from: this._ratio(connector)};
-        // Ratio inchangé (butée) : pas de changed::ratios, on replace quand
-        // même les fenêtres (l'une a pu être redimensionnée à la souris).
-        if (ratios[connector] === value) {
+            this._lastMove = {connector: mon.connector, path: nodePath, from: node.ratio};
+        node.ratio = round3(clamp(ratio, lo, hi));
+        // Ratio inchangé (butée) : pas de signal, on replace quand même les
+        // fenêtres (l'une a pu être redimensionnée à la souris).
+        if (!this._saveLayout(mon, tree))
             this._reapplyAll();
-            return;
-        }
-        ratios[connector] = value;
-        // changed::ratios replace les fenêtres (_reapplyAll).
-        this._settings.set_value('ratios', new GLib.Variant('a{sd}', ratios));
     }
 
-    // Déplace le séparateur de l'écran courant dans la direction `dir`.
-    // Seules les directions perpendiculaires à la coupure agissent : ← → pour
-    // une coupure verticale, ↑ ↓ pour une coupure horizontale.
-    _moveSeparator(dir) {
+    // Zone de référence pour les raccourcis de séparateur : celle de la
+    // fenêtre active, sinon celle sous le pointeur.
+    _activeZone() {
+        const win = this._focused();
+        if (win) {
+            const entry = this._entry(win);
+            const index = entry ? this._indexOf(entry.connector) : win.get_monitor();
+            const mon = this._monitor(index >= 0 ? index : 0);
+            const tree = this._layout(mon);
+            if (entry && entry.zone !== 'full')
+                return {mon, tree, path: normalizePath(tree, entry.zone)};
+            if (entry?.prev != null)
+                return {mon, tree, path: normalizePath(tree, entry.prev)};
+            return {mon, tree, path: leafAt(tree, mon.workArea, center(win.get_frame_rect()))};
+        }
         const mon = this._currentMonitor();
+        const tree = this._layout(mon);
+        const [x, y] = global.get_pointer();
+        return {mon, tree, path: leafAt(tree, mon.workArea, {x, y})};
+    }
+
+    // Déplace le séparateur le plus proche de la zone active dans la
+    // direction `dir` : vertical pour ← →, horizontal pour ↑ ↓.
+    _moveSeparator(dir) {
         const {axis, sign} = DIRECTIONS[dir];
-        if ((mon.cut === 'vertical') !== (axis === 'x'))
+        const {mon, tree, path} = this._activeZone();
+        const nodePath = ancestorSplit(tree, path, axis === 'x' ? 'v' : 'h');
+        if (nodePath === null)
             return;
         const step = this._settings.get_double('step');
-        this._setRatio(mon.connector, this._ratio(mon.connector) + sign * step);
+        this._setNodeRatio(mon, tree, nodePath, nodeAt(tree, nodePath).ratio + sign * step);
     }
 
+    // Uniformise les zones de l'écran courant : chaque séparateur partage sa
+    // place au prorata du nombre de colonnes (ou de rangées) de chaque côté,
+    // pour que toutes les zones d'une même rangée aient la même largeur (et
+    // celles d'une même colonne la même hauteur). Borné par les limites.
     _resetRatio() {
-        this._setRatio(this._currentMonitor().connector, 0.5);
+        const {mon, tree} = this._activeZone();
+        const span = (n, o) => {
+            if (isLeaf(n))
+                return 1;
+            return n.split === o
+                ? span(n.a, o) + span(n.b, o)
+                : Math.max(span(n.a, o), span(n.b, o));
+        };
+        const equalize = n => {
+            if (isLeaf(n))
+                return;
+            const sa = span(n.a, n.split);
+            const [lo, hi] = this._ratioBounds(n.split);
+            n.ratio = round3(Math.min(hi, Math.max(lo, sa / (sa + span(n.b, n.split)))));
+            equalize(n.a);
+            equalize(n.b);
+        };
+        equalize(tree);
+        if (!this._saveLayout(mon, tree))
+            this._reapplyAll();
+    }
+
+    // Coupe la zone active en deux (`orient` : 'v' gauche / droite, 'h'
+    // haut / bas). Ses fenêtres vont dans la première moitié.
+    _splitZone(orient) {
+        const {mon, tree, path} = this._activeZone();
+        const area = nodeArea(tree, path, mon.workArea);
+        if ((orient === 'v' ? area.width : area.height) < 2 * MIN_ZONE_PX)
+            return;
+        this._saveLayout(mon, withNode(tree, path, {split: orient, ratio: 0.5, a: {}, b: {}}));
+    }
+
+    // Retire le séparateur d'orientation `orient` le plus proche de la zone
+    // active : le côté de la zone active s'étend sur toute la place. Les
+    // fenêtres de l'autre côté vont dans la zone qui recouvre maintenant
+    // leur ancien emplacement.
+    _unsplitZone(orient) {
+        const {mon, tree, path} = this._activeZone();
+        const nodePath = ancestorSplit(tree, path, orient);
+        if (nodePath === null)
+            return;
+        const wa = mon.workArea;
+        const side = path[nodePath.length];
+        const oldLeaves = treeLeaves(tree, wa);
+        const newTree = withNode(cloneTree(tree), nodePath,
+            cloneTree(nodeAt(tree, nodePath)[side]));
+        const remap = p => {
+            if (typeof p !== 'string' || p.length <= nodePath.length || !p.startsWith(nodePath))
+                return p;
+            if (p[nodePath.length] === side)
+                return nodePath + p.slice(nodePath.length + 1);
+            const old = oldLeaves.find(l => l.path === normalizePath(tree, p));
+            return old ? leafAt(newTree, wa, center(old.raw)) : nodePath;
+        };
+        for (const entry of this._tracked.values()) {
+            if (entry.connector !== mon.connector)
+                continue;
+            if (entry.zone !== 'full')
+                entry.zone = remap(entry.zone);
+            entry.prev = remap(entry.prev);
+        }
+        const m = this._memory();
+        for (const key of Object.keys(m)) {
+            const mem = this._appMemory(m, key);
+            mem.slots = mem.slots.map(s => s && s.connector === mon.connector && s.zone !== 'full'
+                ? {connector: s.connector, zone: remap(s.zone)} : s);
+            m[key] = mem;
+        }
+        this._saveMemory(m);
+        this._saveLayout(mon, newTree);
     }
 
     // ----------------------------------------------------------------- zones
 
-    _halfRect(mon, half) {
+    // Zones de l'écran : [{mon, path, raw, rect}], `rect` tenant compte de
+    // l'espace entre les fenêtres.
+    _zones(mon, tree = this._layout(mon)) {
         const gap = this._settings.get_int('gap');
+        return treeLeaves(tree, mon.workArea).map(l =>
+            ({mon, path: l.path, raw: l.raw, rect: insetRect(l.raw, mon.workArea, gap)}));
+    }
+
+    _allZones() {
+        return this._monitors().flatMap(mon => this._zones(mon));
+    }
+
+    // Rectangle de la zone `path` (corrigé si la disposition a changé).
+    _zoneRect(mon, path) {
+        const tree = this._layout(mon);
+        const p = normalizePath(tree, path);
+        return this._zones(mon, tree).find(z => z.path === p).rect;
+    }
+
+    _leafAt(mon, p) {
+        return leafAt(this._layout(mon), mon.workArea, p);
+    }
+
+    // Zones de l'écran qui touchent son bord dans la direction `dir`.
+    _sideZones(mon, dir) {
         const wa = mon.workArea;
-        const ratio = this._ratio(mon.connector);
-        const [pos, size] = mon.cut === 'vertical' ? ['x', 'width'] : ['y', 'height'];
-        const [ppos, psize] = mon.cut === 'vertical' ? ['y', 'height'] : ['x', 'width'];
-
-        const split = wa[pos] + Math.round(wa[size] * ratio);
-        let start, end;
-        if (half === 'first') {
-            start = wa[pos] + gap;
-            end = split - Math.floor(gap / 2);
-        } else {
-            start = split + Math.ceil(gap / 2);
-            end = wa[pos] + wa[size] - gap;
-        }
-        const r = {};
-        r[pos] = start;
-        r[size] = Math.max(1, end - start);
-        r[ppos] = wa[ppos] + gap;
-        r[psize] = Math.max(1, wa[psize] - 2 * gap);
-        return r;
-    }
-
-    _allHalves() {
-        const list = [];
-        for (const mon of this._monitors()) {
-            for (const half of HALVES)
-                list.push({mon, half, rect: this._halfRect(mon, half)});
-        }
-        return list;
-    }
-
-    // Demi-zone de `mon` qui contient le point `p` (ou la plus proche).
-    _halfAt(mon, p) {
-        const first = this._halfRect(mon, 'first');
-        if (mon.cut === 'vertical')
-            return p.x < first.x + first.width ? 'first' : 'second';
-        return p.y < first.y + first.height ? 'first' : 'second';
+        return this._zones(mon).filter(({raw}) => {
+            switch (dir) {
+            case 'left': return raw.x === wa.x;
+            case 'right': return raw.x + raw.width === wa.x + wa.width;
+            case 'up': return raw.y === wa.y;
+            default: return raw.y + raw.height === wa.y + wa.height;
+            }
+        });
     }
 
     // ------------------------------------------------------------ fenêtres
@@ -556,11 +843,11 @@ export default class TillingzExtension extends Extension {
         });
     }
 
-    // La fenêtre est restée plus grande que sa zone le long de la coupure :
-    // l'application refuse d'être plus petite. Le séparateur recule jusqu'à
-    // la taille qu'elle accepte, sans dépasser sa position d'avant le dernier
-    // déplacement demandé (pas d'aller-retour si deux fenêtres voisines sont
-    // trop grandes toutes les deux).
+    // La fenêtre est restée plus grande que sa zone le long du dernier
+    // séparateur déplacé : l'application refuse d'être plus petite. Le
+    // séparateur recule d'autant, sans dépasser sa position d'avant ce
+    // déplacement (pas d'aller-retour si deux fenêtres voisines sont trop
+    // grandes toutes les deux).
     _onRefused(win, entry, rect) {
         if (entry.zone === 'full' || win.minimized ||
             !win.located_on_workspace(global.workspace_manager.get_active_workspace()))
@@ -570,26 +857,29 @@ export default class TillingzExtension extends Extension {
         if (index < 0 || move?.connector !== entry.connector)
             return;
         const mon = this._monitor(index);
-        const [pos, size] = mon.cut === 'vertical' ? ['x', 'width'] : ['y', 'height'];
-        const f = win.get_frame_rect();
-        if (f[size] <= rect[size] + REFUSE_TOLERANCE)
+        const tree = this._layout(mon);
+        const node = nodeAt(tree, move.path);
+        const path = normalizePath(tree, entry.zone);
+        if (isLeaf(node) || path.length <= move.path.length || !path.startsWith(move.path))
             return;
-        const gap = this._settings.get_int('gap');
-        const wa = mon.workArea;
-        const ratio = this._ratio(mon.connector);
+        const size = node.split === 'v' ? 'width' : 'height';
+        const extra = win.get_frame_rect()[size] - rect[size];
+        if (extra <= REFUSE_TOLERANCE)
+            return;
+        const delta = extra / nodeArea(tree, move.path, mon.workArea)[size];
         let target;
-        if (entry.zone === 'first') {
-            const need = (2 * gap + f[size] - Math.ceil(gap / 2)) / wa[size];
-            target = Math.min(Math.ceil(need * 1000) / 1000, Math.max(move.from, ratio));
-            if (target <= ratio)
+        if (path[move.path.length] === 'a') {
+            target = Math.min(Math.ceil((node.ratio + delta) * 1000) / 1000,
+                Math.max(move.from, node.ratio));
+            if (target <= node.ratio)
                 return;
         } else {
-            const need = (wa[size] - 2 * gap - f[size] + Math.floor(gap / 2)) / wa[size];
-            target = Math.max(Math.floor(need * 1000) / 1000, Math.min(move.from, ratio));
-            if (target >= ratio)
+            target = Math.max(Math.floor((node.ratio - delta) * 1000) / 1000,
+                Math.min(move.from, node.ratio));
+            if (target >= node.ratio)
                 return;
         }
-        this._setRatio(mon.connector, target, false);
+        this._setNodeRatio(mon, tree, move.path, target, false);
     }
 
     _maximizeOn(win, mon) {
@@ -599,9 +889,11 @@ export default class TillingzExtension extends Extension {
         win.maximize(Meta.MaximizeFlags.BOTH);
     }
 
-    _placeHalf(win, mon, half, prev = null) {
-        this._track(win, mon.connector, half, prev);
-        this._place(win, this._halfRect(mon, half));
+    _placeZone(win, mon, path, prev = null) {
+        const tree = this._layout(mon);
+        const p = normalizePath(tree, path);
+        this._track(win, mon.connector, p, prev);
+        this._place(win, this._zones(mon, tree).find(z => z.path === p).rect);
     }
 
     _reapplyAll() {
@@ -617,22 +909,30 @@ export default class TillingzExtension extends Extension {
             // touche pas (_entry la libérera à la prochaine action).
             if (entry.zone === 'full' || win.get_maximized() || win.is_fullscreen())
                 continue;
-            this._place(win, this._halfRect(this._monitor(index), entry.zone));
+            const mon = this._monitor(index);
+            const tree = this._layout(mon);
+            const path = normalizePath(tree, entry.zone);
+            if (path !== entry.zone) {
+                // Zone coupée ou fusionnée : la fenêtre en change.
+                entry.zone = path;
+                this._remember(win, entry);
+            }
+            this._place(win, this._zones(mon, tree).find(z => z.path === path).rect);
         }
     }
 
-    // Reprend les fenêtres déjà posées dans une demi-zone (après un
-    // verrouillage d'écran, qui désactive les extensions, par exemple).
+    // Reprend les fenêtres déjà posées dans une zone (après un verrouillage
+    // d'écran, qui désactive les extensions, par exemple).
     _adoptWindows() {
-        const halves = this._allHalves();
+        const zones = this._allZones();
         for (const actor of global.get_window_actors()) {
             const win = actor.get_meta_window();
             if (!this._isManageable(win) || this._tracked.has(win) || win.get_maximized())
                 continue;
             const frame = win.get_frame_rect();
-            const match = halves.find(h => sameRect(frame, h.rect, ADOPT_TOLERANCE));
+            const match = zones.find(z => sameRect(frame, z.rect, ADOPT_TOLERANCE));
             if (match)
-                this._track(win, match.mon.connector, match.half);
+                this._track(win, match.mon.connector, match.path);
         }
     }
 
@@ -677,11 +977,16 @@ export default class TillingzExtension extends Extension {
 
     _appMemory(m, key) {
         const v = m[key];
+        let mem = {slots: [], last: 0};
         if (Array.isArray(v)) // ancien format : liste seule
-            return {slots: v, last: 0};
-        if (v && Array.isArray(v.slots))
-            return {slots: v.slots, last: Number.isInteger(v.last) ? v.last : 0};
-        return {slots: [], last: 0};
+            mem = {slots: v, last: 0};
+        else if (v && Array.isArray(v.slots))
+            mem = {slots: v.slots, last: Number.isInteger(v.last) ? v.last : 0};
+        // Anciens noms des deux demi-zones.
+        const zones = {first: 'a', second: 'b'};
+        mem.slots = mem.slots.map(s => s && typeof s.zone === 'string'
+            ? {connector: s.connector, zone: zones[s.zone] ?? s.zone} : null);
+        return mem;
     }
 
     // Indices des places tenues par les fenêtres ouvertes de `key`, sauf `except`.
@@ -775,8 +1080,7 @@ export default class TillingzExtension extends Extension {
         if (!key)
             return;
         const mem = this._appMemory(this._memory(), key);
-        const usable = s => s && this._indexOf(s.connector) >= 0 &&
-            (s.zone === 'full' || HALVES.includes(s.zone));
+        const usable = s => s && this._indexOf(s.connector) >= 0;
         const claimed = this._claimed(key, win);
         const free = mem.slots.filter((s, j) => !claimed.has(j) && usable(s));
         // Indice : une fenêtre qui s'ouvre déjà maximisée (état restauré par
@@ -792,7 +1096,7 @@ export default class TillingzExtension extends Extension {
         if (slot.zone === 'full')
             this._expand(win, mon, null);
         else
-            this._placeHalf(win, mon, slot.zone);
+            this._placeZone(win, mon, slot.zone);
         this._guardRestore(win);
     }
 
@@ -822,7 +1126,7 @@ export default class TillingzExtension extends Extension {
                 this._maximizeOn(win, mon);
             return;
         }
-        const rect = this._halfRect(mon, entry.zone);
+        const rect = this._zoneRect(mon, entry.zone);
         if (win.get_maximized() || win.is_fullscreen() ||
             !sameRect(win.get_frame_rect(), rect, ADOPT_TOLERANCE))
             this._place(win, rect);
@@ -830,31 +1134,8 @@ export default class TillingzExtension extends Extension {
 
     // -------------------------------------------------------------- actions
 
-    // Une demi-zone passe en plein écran quand on la pousse vers l'extérieur
-    // de son écran sur l'axe perpendiculaire aux zones gauche/droite :
-    // ↑ depuis HAUT, ↓ depuis BAS, ↑ ou ↓ depuis GAUCHE ou DROITE.
-    _expands(mon, half, dir) {
-        if (mon.cut === 'vertical')
-            return dir === 'up' || dir === 'down';
-        return half === 'first' ? dir === 'up' : dir === 'down';
-    }
-
-    // Demi-zone où revient une fenêtre plein écran pour la direction `dir`,
-    // ou null si la direction sort de l'écran (← ou → sur un écran coupé
-    // horizontalement).
-    _collapseHalf(mon, dir, prev, ref) {
-        if (mon.cut === 'vertical') {
-            if (dir === 'left' || dir === 'right')
-                return dir === 'left' ? 'first' : 'second';
-            return prev ?? this._halfAt(mon, ref);
-        }
-        if (dir === 'up' || dir === 'down')
-            return dir === 'up' ? 'first' : 'second';
-        return null;
-    }
-
-    _expand(win, mon, half) {
-        this._track(win, mon.connector, 'full', half);
+    _expand(win, mon, prev) {
+        this._track(win, mon.connector, 'full', prev);
         this._maximizeOn(win, mon);
     }
 
@@ -876,13 +1157,23 @@ export default class TillingzExtension extends Extension {
         target?.win.activate(global.get_current_time());
     }
 
+    // Règles, déduites de la géométrie des zones :
+    // - une zone va vers la zone voisine dans la direction, y compris sur
+    //   l'écran d'à côté ; vers le haut ou le bas, sans voisine sur son
+    //   écran, elle passe en plein écran ;
+    // - depuis le plein écran, une flèche ramène dans la zone de l'écran qui
+    //   est de ce côté. Si toutes les zones en sont (← → sur un écran coupé
+    //   en haut / bas, ↑ ↓ sur un écran coupé en gauche / droite), ← → vont
+    //   sur l'écran voisin, ↑ ↓ ramènent dans la zone d'avant ;
+    // - une fenêtre libre va dans la zone de son écran qui est de ce côté, ou
+    //   en plein écran pour ↑ ↓ si toutes les zones en sont.
     _moveFocused(dir) {
         const win = this._focused();
         if (!win)
             return;
-        const gap = this._settings.get_int('gap');
-        const tol = 2 * gap + 2;
+        const tol = 2 * this._settings.get_int('gap') + 2;
         const ref = center(win.get_frame_rect());
+        const horizontal = DIRECTIONS[dir].axis === 'x';
         let entry = this._entry(win);
 
         if (!entry) {
@@ -891,54 +1182,54 @@ export default class TillingzExtension extends Extension {
                 // Maximisée hors de tillingz : on la traite comme plein écran.
                 entry = this._track(win, mon.connector, 'full', null);
             } else {
-                // Première flèche : demi-zone de son écran dans la direction
-                // voulue, ou plein écran si la direction y mène.
-                let half;
-                if (mon.cut === 'vertical' && (dir === 'left' || dir === 'right'))
-                    half = dir === 'left' ? 'first' : 'second';
-                else if (mon.cut === 'horizontal' && (dir === 'up' || dir === 'down'))
-                    half = dir === 'up' ? 'first' : 'second';
+                const zones = this._zones(mon);
+                const side = this._sideZones(mon, dir);
+                if (side.length < zones.length)
+                    this._placeZone(win, mon, closestTo(side, ref, z => z.raw).path);
+                else if (horizontal)
+                    this._placeZone(win, mon, this._leafAt(mon, ref));
                 else
-                    half = this._halfAt(mon, ref);
-                if (mon.cut === 'vertical' && this._expands(mon, half, dir))
-                    this._expand(win, mon, half);
-                else
-                    this._placeHalf(win, mon, half);
+                    this._expand(win, mon, this._leafAt(mon, ref));
                 return;
             }
         }
 
         const index = this._indexOf(entry.connector);
         const mon = this._monitor(index);
+        const tree = this._layout(mon);
 
         if (entry.zone === 'full') {
-            const half = this._collapseHalf(mon, dir, entry.prev, ref);
-            if (half) {
-                this._placeHalf(win, mon, half);
+            const prev = entry.prev != null ? normalizePath(tree, entry.prev) : null;
+            const zones = this._zones(mon, tree);
+            const side = this._sideZones(mon, dir);
+            if (side.length < zones.length) {
+                const z = side.find(s => s.path === prev) ?? closestTo(side, ref, s => s.raw);
+                this._placeZone(win, mon, z.path);
                 return;
             }
-            // ← ou → sur un écran coupé horizontalement : demi-zone la plus
-            // proche de l'écran voisin, sinon retour à la demi-zone d'avant.
-            const candidates = this._allHalves().filter(h => h.mon.index !== index);
-            const target = nearestInDirection(mon.workArea, candidates, dir, ref, tol);
-            if (target)
-                this._placeHalf(win, target.mon, target.half);
-            else
-                this._placeHalf(win, mon, entry.prev ?? this._halfAt(mon, ref));
+            if (horizontal) {
+                const candidates = this._allZones().filter(z => z.mon.index !== index);
+                const target = nearestInDirection(mon.workArea, candidates, dir, ref, tol);
+                if (target) {
+                    this._placeZone(win, target.mon, target.path);
+                    return;
+                }
+            }
+            this._placeZone(win, mon, prev ?? this._leafAt(mon, ref));
             return;
         }
 
-        if (this._expands(mon, entry.zone, dir)) {
-            this._expand(win, mon, entry.zone);
+        const path = normalizePath(tree, entry.zone);
+        const src = this._zones(mon, tree).find(z => z.path === path).rect;
+        const others = this._allZones().filter(z => !(z.mon.index === index && z.path === path));
+        if (!horizontal &&
+            !nearestInDirection(src, others.filter(z => z.mon.index === index), dir, ref, tol)) {
+            this._expand(win, mon, path);
             return;
         }
-
-        const src = this._halfRect(mon, entry.zone);
-        const candidates = this._allHalves()
-            .filter(h => !(h.mon.index === index && h.half === entry.zone));
-        const target = nearestInDirection(src, candidates, dir, ref, tol);
+        const target = nearestInDirection(src, others, dir, ref, tol);
         if (target)
-            this._placeHalf(win, target.mon, target.half);
+            this._placeZone(win, target.mon, target.path);
     }
 
     _toggleFocused() {
@@ -946,24 +1237,21 @@ export default class TillingzExtension extends Extension {
         if (!win)
             return;
         const entry = this._entry(win);
+        const ref = center(win.get_frame_rect());
 
         if (entry?.zone === 'full') {
             const mon = this._monitor(this._indexOf(entry.connector));
-            const half = entry.prev ?? this._halfAt(mon, center(win.get_frame_rect()));
-            this._placeHalf(win, mon, half);
+            this._placeZone(win, mon, entry.prev ?? this._leafAt(mon, ref));
         } else if (entry) {
             const mon = this._monitor(this._indexOf(entry.connector));
-            this._track(win, mon.connector, 'full', entry.zone);
-            this._maximizeOn(win, mon);
+            this._expand(win, mon, entry.zone);
         } else {
             const mon = this._monitor(win.get_monitor());
-            const half = this._halfAt(mon, center(win.get_frame_rect()));
-            if (win.get_maximized()) {
-                this._placeHalf(win, mon, half);
-            } else {
-                this._track(win, mon.connector, 'full', half);
-                this._maximizeOn(win, mon);
-            }
+            const path = this._leafAt(mon, ref);
+            if (win.get_maximized())
+                this._placeZone(win, mon, path);
+            else
+                this._expand(win, mon, path);
         }
     }
 
@@ -1002,10 +1290,10 @@ export default class TillingzExtension extends Extension {
                 this._dropIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                     this._dropIdle = 0;
                     if (this._tracked && win.get_compositor_private()) {
-                        if (drop.half === 'full')
+                        if (drop.zone === 'full')
                             this._expand(win, drop.mon, null);
                         else
-                            this._placeHalf(win, drop.mon, drop.half);
+                            this._placeZone(win, drop.mon, drop.zone);
                     }
                     return GLib.SOURCE_REMOVE;
                 });
@@ -1033,8 +1321,11 @@ export default class TillingzExtension extends Extension {
     // Zone désignée par le pointeur s'il est contre un bord de son écran. Un
     // bord partagé avec l'écran voisin compte aussi : le pointeur ne s'y
     // arrête pas, il faut le lâcher dans la bande de EDGE_PX pixels.
-    // - coupure verticale : ← GAUCHE, → DROITE, ↑ plein écran ;
-    // - coupure horizontale : ↑ HAUT, ↓ BAS, ← ou → demi-zone sous le pointeur.
+    // - bord gauche ou droit : la zone sous le pointeur ;
+    // - bord du haut : la zone sous le pointeur, ou le plein écran si elle
+    //   occupe toute la hauteur ;
+    // - bord du bas : la zone sous le pointeur, sauf si elle occupe toute la
+    //   hauteur.
     _edgeDrop() {
         const [x, y] = global.get_pointer();
         const index = global.display.get_current_monitor();
@@ -1042,28 +1333,26 @@ export default class TillingzExtension extends Extension {
             return null;
         const mon = this._monitor(index);
         const g = mon.geometry;
-        const edges = {
-            left: x < g.x + EDGE_PX,
-            right: x >= g.x + g.width - EDGE_PX,
-            up: y < g.y + EDGE_PX,
-            down: y >= g.y + g.height - EDGE_PX,
+        const wa = mon.workArea;
+        const left = x < g.x + EDGE_PX;
+        const right = x >= g.x + g.width - EDGE_PX;
+        const up = y < g.y + EDGE_PX;
+        const down = y >= g.y + g.height - EDGE_PX;
+        if (!left && !right && !up && !down)
+            return null;
+        const p = {
+            x: clamp(x, wa.x, wa.x + wa.width - 1),
+            y: clamp(y, wa.y, wa.y + wa.height - 1),
         };
-        let half = null;
-        if (mon.cut === 'vertical') {
-            if (edges.left)
-                half = 'first';
-            else if (edges.right)
-                half = 'second';
-            else if (edges.up)
-                half = 'full';
-        } else if (edges.up) {
-            half = 'first';
-        } else if (edges.down) {
-            half = 'second';
-        } else if (edges.left || edges.right) {
-            half = this._halfAt(mon, {x, y});
-        }
-        return half ? {mon, half} : null;
+        const zone = this._zones(mon).find(z => containsPoint(z.raw, p));
+        if (!zone)
+            return null;
+        const fullHeight = zone.raw.y === wa.y && zone.raw.y + zone.raw.height === wa.y + wa.height;
+        if (left || right)
+            return {mon, zone: zone.path};
+        if (up)
+            return {mon, zone: fullHeight ? 'full' : zone.path};
+        return fullHeight ? null : {mon, zone: zone.path};
     }
 
     // ------------------------------------------------------------- aperçu
@@ -1106,12 +1395,12 @@ export default class TillingzExtension extends Extension {
             }
             return;
         }
-        const key = `${drop.mon.index}:${drop.half}`;
+        const key = `${drop.mon.index}:${drop.zone}`;
         if (key === this._previewKey)
             return;
-        const rect = drop.half === 'full'
+        const rect = drop.zone === 'full'
             ? drop.mon.workArea
-            : this._halfRect(drop.mon, drop.half);
+            : this._zoneRect(drop.mon, drop.zone);
 
         if (!this._preview) {
             this._preview = new St.Widget({style_class: 'tile-preview', visible: false});
@@ -1143,8 +1432,8 @@ export default class TillingzExtension extends Extension {
         });
     }
 
-    // Une fenêtre en demi-zone redimensionnée à la souris le long du
-    // séparateur fait suivre le ratio (et donc sa voisine).
+    // Une fenêtre rangée redimensionnée à la souris déplace les séparateurs
+    // des bords qu'elle a bougés (et donc ses voisines).
     _onResized(win, entry, grab, f) {
         const index = this._indexOf(entry.connector);
         if (index < 0 || win.get_monitor() !== index ||
@@ -1154,18 +1443,33 @@ export default class TillingzExtension extends Extension {
         }
 
         const mon = this._monitor(index);
+        const tree = this._layout(mon);
+        const path = normalizePath(tree, entry.zone);
         const gap = this._settings.get_int('gap');
-        const wa = mon.workArea;
-        const [pos, size] = mon.cut === 'vertical' ? ['x', 'width'] : ['y', 'height'];
-        const split = entry.zone === 'first'
-            ? f[pos] + f[size] + Math.floor(gap / 2)
-            : f[pos] - Math.ceil(gap / 2);
-        const oldSplit = entry.zone === 'first'
-            ? grab.rect[pos] + grab.rect[size] + Math.floor(gap / 2)
-            : grab.rect[pos] - Math.ceil(gap / 2);
-        if (split !== oldSplit)
-            this._setRatio(mon.connector, (split - wa[pos]) / wa[size]);
-        else
-            this._place(win, this._halfRect(mon, entry.zone));
+        const g = grab.rect;
+        // [axe, taille, sens du séparateur, côté de la zone, bord bougé, position]
+        const edges = [
+            ['x', 'width', 'v', 'a', f.x + f.width !== g.x + g.width, f.x + f.width + Math.floor(gap / 2)],
+            ['x', 'width', 'v', 'b', f.x !== g.x, f.x - Math.ceil(gap / 2)],
+            ['y', 'height', 'h', 'a', f.y + f.height !== g.y + g.height, f.y + f.height + Math.floor(gap / 2)],
+            ['y', 'height', 'h', 'b', f.y !== g.y, f.y - Math.ceil(gap / 2)],
+        ];
+        let moved = null;
+        for (const [pos, size, orient, side, changed, at] of edges) {
+            if (!changed)
+                continue;
+            const nodePath = ancestorSplit(tree, path, orient, side);
+            if (nodePath === null)
+                continue;
+            const node = nodeAt(tree, nodePath);
+            const area = nodeArea(tree, nodePath, mon.workArea);
+            const [lo, hi] = this._ratioBounds(orient);
+            moved ??= {connector: mon.connector, path: nodePath, from: node.ratio};
+            node.ratio = round3(clamp((at - area[pos]) / area[size], lo, hi));
+        }
+        if (moved)
+            this._lastMove = moved;
+        if (!moved || !this._saveLayout(mon, tree))
+            this._place(win, this._zones(mon, tree).find(z => z.path === path).rect);
     }
 }
