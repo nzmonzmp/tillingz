@@ -22,6 +22,46 @@ const SHORTCUTS = [
     ['focus-right', 'Focus sur la fenêtre de droite'],
 ];
 
+// Écrans branchés, lus comme le fait l'extension sur l'interface D-Bus de
+// mutter : connecteur, nom affiché, et orientation réelle (rotation comprise).
+function listMonitors() {
+    return new Promise((resolve, reject) => {
+        Gio.DBus.session.call(
+            'org.gnome.Mutter.DisplayConfig',
+            '/org/gnome/Mutter/DisplayConfig',
+            'org.gnome.Mutter.DisplayConfig',
+            'GetCurrentState',
+            null, null, Gio.DBusCallFlags.NONE, -1, null,
+            (conn, res) => {
+                try {
+                    const [, monitors, logical] = conn.call_finish(res).recursiveUnpack();
+                    // Rotation de 90° ou 270° (transformations 1, 3, 5, 7).
+                    const rotated = new Set();
+                    for (const [, , , transform, , specs] of logical) {
+                        if (transform % 2 === 1)
+                            specs.forEach(spec => rotated.add(spec[0]));
+                    }
+                    resolve(monitors.map(([spec, modes, props]) => {
+                        const current = modes.find(mode => mode[6]['is-current']);
+                        let landscape = null;
+                        if (current) {
+                            landscape = current[1] >= current[2];
+                            if (rotated.has(spec[0]))
+                                landscape = !landscape;
+                        }
+                        return {
+                            connector: spec[0],
+                            name: props['display-name'] ?? '',
+                            landscape,
+                        };
+                    }));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+    });
+}
+
 export default class TillingzPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -50,6 +90,74 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('gap', gap, 'value', Gio.SettingsBindFlags.DEFAULT);
         layout.add(gap);
+
+        // Limites du séparateur, affichées en pour cent.
+        for (const [cut, title] of [
+            ['vertical', 'Limite du séparateur gauche / droite'],
+            ['horizontal', 'Limite du séparateur haut / bas'],
+        ]) {
+            const key = `ratio-limit-${cut}`;
+            const row = new Adw.SpinRow({
+                title,
+                subtitle: 'Taille minimale de chaque zone, en % de l\'écran',
+                adjustment: new Gtk.Adjustment({lower: 5, upper: 45, step_increment: 1}),
+            });
+            row.value = Math.round(settings.get_double(key) * 100);
+            row.connect('notify::value', () =>
+                settings.set_double(key, row.value / 100));
+            layout.add(row);
+        }
+
+        // Coupure de chaque écran
+        const cuts = new Adw.PreferencesGroup({
+            title: 'Coupure des écrans',
+            description: 'Sens du séparateur de chaque écran. Automatique : gauche / droite pour un écran paysage, haut / bas pour un écran portrait.',
+        });
+        page.add(cuts);
+        const cutRows = [];
+        const fillCuts = monitors => {
+            for (const row of cutRows.splice(0))
+                cuts.remove(row);
+            const overrides = settings.get_value('orientation-overrides').deep_unpack();
+            // Écrans branchés, puis écrans réglés mais absents.
+            const list = [...monitors];
+            for (const connector of Object.keys(overrides)) {
+                if (!list.some(m => m.connector === connector))
+                    list.push({connector, name: 'Non branché', landscape: null});
+            }
+            if (list.length === 0) {
+                const row = new Adw.ActionRow({title: 'Aucun écran trouvé'});
+                cutRows.push(row);
+                cuts.add(row);
+                return;
+            }
+            for (const m of list) {
+                const auto = m.landscape === null
+                    ? 'Automatique'
+                    : `Automatique (${m.landscape ? 'gauche / droite' : 'haut / bas'})`;
+                const values = [null, 'vertical', 'horizontal'];
+                const row = new Adw.ComboRow({
+                    title: m.connector,
+                    subtitle: m.name,
+                    model: Gtk.StringList.new([auto, 'Gauche / droite', 'Haut / bas']),
+                    selected: Math.max(0, values.indexOf(overrides[m.connector] ?? null)),
+                });
+                row.connect('notify::selected', () => {
+                    const current = settings.get_value('orientation-overrides').deep_unpack();
+                    const value = values[row.selected];
+                    if (value)
+                        current[m.connector] = value;
+                    else
+                        delete current[m.connector];
+                    settings.set_value('orientation-overrides',
+                        new GLib.Variant('a{ss}', current));
+                });
+                cutRows.push(row);
+                cuts.add(row);
+            }
+        };
+        fillCuts([]);
+        listMonitors().then(fillCuts).catch(e => console.warn(`tillingz: écrans introuvables : ${e.message}`));
 
         // Mémoire des fenêtres
         const memory = new Adw.PreferencesGroup({

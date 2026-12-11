@@ -65,7 +65,19 @@
     <key name="ratios" type="a{sd}">
       <default>{}</default>
       <summary>Ratio du séparateur, par connecteur</summary>
-      <description>Part de la première zone (gauche ou haut), entre 0.15 et 0.85. Un écran absent vaut 0.5.</description>
+      <description>Part de la première zone (gauche ou haut), bornée par ratio-limit-vertical ou ratio-limit-horizontal selon la coupure. Un écran absent vaut 0.5.</description>
+    </key>
+    <key name="ratio-limit-vertical" type="d">
+      <range min="0.05" max="0.45"/>
+      <default>0.25</default>
+      <summary>Limite du séparateur des écrans coupés en gauche / droite</summary>
+      <description>Part minimale de chaque zone : le ratio reste entre cette valeur et 1 moins cette valeur.</description>
+    </key>
+    <key name="ratio-limit-horizontal" type="d">
+      <range min="0.05" max="0.45"/>
+      <default>0.25</default>
+      <summary>Limite du séparateur des écrans coupés en haut / bas</summary>
+      <description>Part minimale de chaque zone : le ratio reste entre cette valeur et 1 moins cette valeur.</description>
     </key>
     <key name="step" type="d">
       <range min="0.01" max="0.25"/>

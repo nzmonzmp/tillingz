@@ -1,5 +1,5 @@
-// tillingz : 4 zones fixes sur 2 écrans, séparateurs ajustables au clavier.
-// Voir README.md pour le cahier des charges.
+// tillingz : deux zones par écran, séparateurs ajustables au clavier.
+// Voir README.md pour l'usage et DESIGN.md pour le fonctionnement détaillé.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -11,11 +11,11 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const RATIO_MIN = 0.15;
-const RATIO_MAX = 0.85;
 const HALVES = ['first', 'second'];
-const RETRY_DELAY_MS = 80;
-const RETRY_COUNT = 3;
+// Délais (ms) des vérifications après un placement. Ils s'allongent : une
+// application qui a reçu une rafale de tailles (séparateur déplacé en
+// répétition) peut mettre près d'une seconde à rattraper la dernière.
+const RETRY_DELAYS_MS = [80, 160, 320, 640];
 // Tolérance pour reconnaître une fenêtre déjà placée (applications à pas de
 // redimensionnement, comme les terminaux).
 const ADOPT_TOLERANCE = 24;
@@ -36,6 +36,9 @@ const MEMORY_SLOTS = 8;
 // qu'elle y est toujours : Firefox, par exemple, réapplique ensuite la taille
 // et l'état maximisé de sa session.
 const RESTORE_CHECKS_MS = [250, 600, 1200, 2500, 4000];
+// Une fenêtre qui reste plus grande que sa zone de plus que ça (en pixels),
+// après les réessais, a refusé la taille : c'est sa taille minimale.
+const REFUSE_TOLERANCE = 4;
 
 const DIRECTIONS = {
     left: {axis: 'x', sign: -1},
@@ -113,6 +116,7 @@ export default class TillingzExtension extends Extension {
         this._signals = [];
         this._keys = [];
         this._grab = null;
+        this._grabbing = null; // fenêtre en cours de déplacement / redimensionnement
         this._pendingFrames = new Map(); // acteur → id du signal first-frame
         this._cancellable = new Gio.Cancellable();
         this._monitorManager = global.backend.get_monitor_manager();
@@ -130,7 +134,8 @@ export default class TillingzExtension extends Extension {
             (_d, win, op) => this._onGrabEnd(win, op));
         this._connect(global.display, 'window-created',
             (_d, win) => this._onWindowCreated(win));
-        for (const key of ['gap', 'orientation-overrides', 'ratios']) {
+        for (const key of ['gap', 'orientation-overrides', 'ratios',
+            'ratio-limit-vertical', 'ratio-limit-horizontal']) {
             this._connect(this._settings, `changed::${key}`,
                 () => this._reapplyAll());
         }
@@ -158,12 +163,17 @@ export default class TillingzExtension extends Extension {
         this._tracked = null;
 
         this._stopPreview();
+        if (this._dropIdle) {
+            GLib.source_remove(this._dropIdle);
+            this._dropIdle = 0;
+        }
         this._restoreEdgeTiling();
 
         this._cancellable.cancel();
         this._cancellable = null;
         this._connectors = null;
         this._grab = null;
+        this._grabbing = null;
         this._monitorManager = null;
         this._settings = null;
     }
@@ -302,16 +312,39 @@ export default class TillingzExtension extends Extension {
         return this._settings.get_value('ratios').deep_unpack();
     }
 
-    _ratio(connector) {
-        const r = this._ratios()[connector];
-        return typeof r === 'number' ? clamp(r, RATIO_MIN, RATIO_MAX) : 0.5;
+    // Bornes du ratio : [limite, 1 - limite], la limite dépendant du sens de
+    // la coupure de l'écran (réglages ratio-limit-vertical / -horizontal).
+    _ratioBounds(connector) {
+        const index = this._indexOf(connector);
+        const cut = index >= 0 ? this._monitor(index).cut : 'vertical';
+        const limit = this._settings.get_double(`ratio-limit-${cut}`);
+        return [limit, 1 - limit];
     }
 
-    _setRatio(connector, ratio) {
+    _ratio(connector) {
+        const r = this._ratios()[connector];
+        const [lo, hi] = this._ratioBounds(connector);
+        return typeof r === 'number' ? clamp(r, lo, hi) : 0.5;
+    }
+
+    // `user` : changement demandé par l'utilisateur. On retient d'où venait
+    // le séparateur, pour pouvoir y revenir si une fenêtre refuse sa taille
+    // (voir _onRefused).
+    _setRatio(connector, ratio, user = true) {
         const ratios = this._ratios();
-        ratios[connector] = Math.round(clamp(ratio, RATIO_MIN, RATIO_MAX) * 1000) / 1000;
+        const [lo, hi] = this._ratioBounds(connector);
+        const value = Math.round(clamp(ratio, lo, hi) * 1000) / 1000;
+        if (user)
+            this._lastMove = {connector, from: this._ratio(connector)};
+        // Ratio inchangé (butée) : pas de changed::ratios, on replace quand
+        // même les fenêtres (l'une a pu être redimensionnée à la souris).
+        if (ratios[connector] === value) {
+            this._reapplyAll();
+            return;
+        }
+        ratios[connector] = value;
+        // changed::ratios replace les fenêtres (_reapplyAll).
         this._settings.set_value('ratios', new GLib.Variant('a{sd}', ratios));
-        this._applyMonitor(connector);
     }
 
     // Déplace le séparateur de l'écran courant dans la direction `dir`.
@@ -484,26 +517,76 @@ export default class TillingzExtension extends Extension {
     }
 
     // Sous Wayland, certaines applications ignorent le premier
-    // move_resize_frame qui suit un démaximisage : on vérifie et on réessaie.
-    _scheduleRetry(win, rect, attempt) {
+    // move_resize_frame qui suit un démaximisage, ou en ratent un dans une
+    // rafale : on vérifie, et on redemande la taille tant qu'elle n'y est pas.
+    // `previous` est le cadre vu à la vérification précédente.
+    _scheduleRetry(win, rect, attempt, previous = null) {
         const entry = this._tracked.get(win);
         if (!entry)
             return;
         if (entry.retry)
             GLib.source_remove(entry.retry);
-        entry.retry = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RETRY_DELAY_MS, () => {
+        entry.retry = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RETRY_DELAYS_MS[attempt], () => {
             entry.retry = 0;
             if (this._tracked?.get(win) !== entry || entry.zone === 'full')
                 return GLib.SOURCE_REMOVE;
-            if (!sameRect(win.get_frame_rect(), rect) && attempt < RETRY_COUNT) {
+            const frame = rectOf(win.get_frame_rect());
+            if (sameRect(frame, rect))
+                return GLib.SOURCE_REMOVE;
+            if (attempt + 1 < RETRY_DELAYS_MS.length) {
                 this._settle(win);
                 if (win.get_maximized())
                     win.unmaximize(Meta.MaximizeFlags.BOTH);
                 win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
-                this._scheduleRetry(win, rect, attempt + 1);
+                this._scheduleRetry(win, rect, attempt + 1, frame);
+            } else if (previous && sameRect(frame, previous)) {
+                // Taille stable mais différente de la zone : l'application
+                // refuse (taille minimale, ou pas de redimensionnement des
+                // terminaux).
+                this._onRefused(win, entry, rect);
+            } else {
+                // Encore en mouvement : une dernière demande, sans suivi.
+                this._settle(win);
+                win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
             }
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    // La fenêtre est restée plus grande que sa zone le long de la coupure :
+    // l'application refuse d'être plus petite. Le séparateur recule jusqu'à
+    // la taille qu'elle accepte, sans dépasser sa position d'avant le dernier
+    // déplacement demandé (pas d'aller-retour si deux fenêtres voisines sont
+    // trop grandes toutes les deux).
+    _onRefused(win, entry, rect) {
+        if (entry.zone === 'full' || win.minimized ||
+            !win.located_on_workspace(global.workspace_manager.get_active_workspace()))
+            return;
+        const index = this._indexOf(entry.connector);
+        const move = this._lastMove;
+        if (index < 0 || move?.connector !== entry.connector)
+            return;
+        const mon = this._monitor(index);
+        const [pos, size] = mon.cut === 'vertical' ? ['x', 'width'] : ['y', 'height'];
+        const f = win.get_frame_rect();
+        if (f[size] <= rect[size] + REFUSE_TOLERANCE)
+            return;
+        const gap = this._settings.get_int('gap');
+        const wa = mon.workArea;
+        const ratio = this._ratio(mon.connector);
+        let target;
+        if (entry.zone === 'first') {
+            const need = (2 * gap + f[size] - Math.ceil(gap / 2)) / wa[size];
+            target = Math.min(Math.ceil(need * 1000) / 1000, Math.max(move.from, ratio));
+            if (target <= ratio)
+                return;
+        } else {
+            const need = (wa[size] - 2 * gap - f[size] + Math.floor(gap / 2)) / wa[size];
+            target = Math.max(Math.floor(need * 1000) / 1000, Math.min(move.from, ratio));
+            if (target >= ratio)
+                return;
+        }
+        this._setRatio(mon.connector, target, false);
     }
 
     _maximizeOn(win, mon) {
@@ -518,17 +601,6 @@ export default class TillingzExtension extends Extension {
         this._place(win, this._halfRect(mon, half));
     }
 
-    _applyMonitor(connector) {
-        const index = this._indexOf(connector);
-        if (index < 0)
-            return;
-        const mon = this._monitor(index);
-        for (const [win, entry] of this._tracked) {
-            if (entry.connector === connector && entry.zone !== 'full')
-                this._place(win, this._halfRect(mon, entry.zone));
-        }
-    }
-
     _reapplyAll() {
         if (!this._tracked)
             return;
@@ -538,8 +610,11 @@ export default class TillingzExtension extends Extension {
                 this._untrack(win);
                 continue;
             }
-            if (entry.zone !== 'full')
-                this._place(win, this._halfRect(this._monitor(index), entry.zone));
+            // Maximisée ou en plein écran par l'utilisateur depuis : on n'y
+            // touche pas (_entry la libérera à la prochaine action).
+            if (entry.zone === 'full' || win.get_maximized() || win.is_fullscreen())
+                continue;
+            this._place(win, this._halfRect(this._monitor(index), entry.zone));
         }
     }
 
@@ -725,7 +800,7 @@ export default class TillingzExtension extends Extension {
         entry.guards = RESTORE_CHECKS_MS.map(ms => {
             const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
                 entry.guards = entry.guards.filter(g => g !== id);
-                if (this._tracked?.get(win) === entry)
+                if (this._tracked?.get(win) === entry && this._grabbing !== win)
                     this._enforce(win, entry);
                 return GLib.SOURCE_REMOVE;
             });
@@ -897,6 +972,7 @@ export default class TillingzExtension extends Extension {
     }
 
     _onGrabBegin(win, op) {
+        this._grabbing = win;
         if (this._isManageable(win) && this._isMoveOp(op))
             this._startPreview(win);
         const entry = this._isManageable(win) ? this._entry(win) : null;
@@ -906,6 +982,7 @@ export default class TillingzExtension extends Extension {
     }
 
     _onGrabEnd(win, op) {
+        this._grabbing = null;
         this._stopPreview();
         const grab = this._grab;
         this._grab = null;
@@ -917,7 +994,10 @@ export default class TillingzExtension extends Extension {
         if (this._isMoveOp(op)) {
             const drop = this._edgeDrop();
             if (drop) {
-                GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                if (this._dropIdle)
+                    GLib.source_remove(this._dropIdle);
+                this._dropIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                    this._dropIdle = 0;
                     if (this._tracked && win.get_compositor_private()) {
                         if (drop.half === 'full')
                             this._expand(win, drop.mon, null);
