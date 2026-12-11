@@ -143,7 +143,32 @@ continue de marcher si les écrans changent.
   par défaut** (`toggle-full = []`). On peut lui en donner un dans les préférences.
 - **Remise à 50 %** du séparateur de l'écran courant.
 - **Fenêtres ignorées** : dialogues, fenêtres transitoires ou modales, fenêtres non
-  redimensionnables, et tout ce qui n'est pas `Meta.WindowType.NORMAL`.
+  redimensionnables, fenêtres hors barre des tâches (`skip_taskbar` : bureau DING, docks),
+  et tout ce qui n'est pas `Meta.WindowType.NORMAL`.
+- **Mémoire des fenêtres** : chaque application (identifiée par son fichier `.desktop`, à
+  défaut par sa classe WM) garde une liste ordonnée de places (écran + zone), une par
+  fenêtre rangée en même temps, jusqu'à 8. Déplacer une fenêtre au clavier met à jour sa
+  place sans changer l'ordre. Une fenêtre qui s'ouvre, y compris après une reconnexion,
+  prend la première place qu'aucune autre fenêtre ouverte de l'application ne tient : les
+  fenêtres rouvertes ensemble (session Firefox) retrouvent chacune la leur, dans l'ordre où
+  elles s'ouvrent. Une fenêtre qui s'ouvre déjà maximisée (état restauré par l'application)
+  prend de préférence une place plein écran, et inversement. Pendant 4 s après l'ouverture,
+  tillingz la remet dans sa zone si l'application l'en sort (Firefox réapplique la taille
+  et l'état maximisé de sa session après la première image). Si toutes les places sont tenues, elle va à la dernière place utilisée
+  par l'application ; une application jamais rangée reste où GNOME la met. Fermer une
+  fenêtre ne fait rien oublier ; la déplacer à la souris hors de sa zone vide sa place.
+  Clés `remember-windows` (activé par défaut) et `window-memory` (JSON), réglables et
+  effaçables dans les préférences.
+- **La souris garde son comportement d'origine** : un clic donne le focus, et une fenêtre
+  déplacée à la souris redevient libre. Lâchée contre un **bord** d'écran (à 16 px près),
+  elle est rangée dans une zone de tillingz, au ratio courant. Le bord partagé avec l'écran
+  voisin compte aussi : le pointeur ne s'y arrête pas, il faut lâcher dans la bande de 16 px
+  (par exemple le bord droit de l'écran de gauche pour `DROITE`). Selon l'écran : sur un écran coupé verticalement, ← `GAUCHE`, → `DROITE`, ↑ plein écran ; sur un
+  écran coupé horizontalement, ↑ `HAUT`, ↓ `BAS`, ← ou → la demi-zone sous le pointeur.
+  Pendant le glissement, un **aperçu** (style `tile-preview` du thème GNOME) montre la zone
+  visée. Le collage natif de mutter (`org.gnome.mutter edge-tiling`) est coupé tant que
+  tillingz est actif, puis rétabli à sa désactivation s'il était activé avant (drapeau
+  interne `edge-tiling-disabled`).
 
 ## 3. Raccourcis clavier
 
@@ -181,9 +206,15 @@ par main), sous firmware ZMK. Ce qui compte pour les raccourcis :
 | Séparateur de l'écran courant vers le bas | **Super + Maj + L** | — |
 | Séparateur de l'écran courant vers la droite | **Super + Maj + M** | — |
 | Séparateur de l'écran courant à 50 % | **Super + I** | — |
+| Focus sur la fenêtre ↑ | **Super + Alt + O** | Super + Alt + ↑ |
+| Focus sur la fenêtre ← | **Super + Alt + K** | Super + Alt + ← |
+| Focus sur la fenêtre ↓ | **Super + Alt + L** | Super + Alt + ↓ |
+| Focus sur la fenêtre → | **Super + Alt + M** | Super + Alt + → |
 
 Logique : `O K L M` sont les positions des flèches de la couche Nav. Super seul déplace la
-fenêtre, Super + Maj déplace le séparateur dans la même direction. Seules les directions qui
+fenêtre, Super + Maj déplace le séparateur dans la même direction, Super + Alt donne le focus à la
+fenêtre visible la plus proche dans cette direction, tous écrans confondus (à égalité, la plus
+récemment utilisée). Seules les directions qui
 croisent la coupure agissent : `K`/`M` sur l'écran coupé verticalement, `O`/`L` sur l'écran
 coupé horizontalement. Les autres ne font rien. Maj + lettre reste acceptable, contrairement
 à Maj + flèche (une seule couche, pas de Nav). Les secondaires `Super+Maj+flèches` ne sont
@@ -202,7 +233,7 @@ doivent être des clés GSettings (`as`) modifiables.
 | `Super+H` | `org.gnome.desktop.wm.keybindings minimize` | Pas utilisé par tillingz, à laisser |
 | `Super+←/→/↑/↓` | extension `tiling-assistant` (`tile-left-half`, `tile-right-half`, `tile-maximize`, `restore-window`) | **Désactiver tiling-assistant** : `gnome-extensions disable tiling-assistant@ubuntu.com` |
 | `Super+Maj+flèches` | `move-to-monitor-*` | Pas touché |
-| `Super+Alt+flèches` | changer d'espace de travail / déplacer la vue d'ensemble | Pas touché, et pas utilisé |
+| `Super+Alt+flèches` | `org.gnome.desktop.wm.keybindings switch-to-workspace-left/right` (←/→), `org.gnome.shell.keybindings shift-overview-up/down` (↑/↓) | **Retirés par `install.sh`** : le focus de tillingz les utilise. Les espaces de travail restent sur `Super+PgPréc/PgSuiv` et `Ctrl+Alt+←/→` ; la vue d'ensemble garde `Super` et `Super+A`. |
 
 Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`, `Super+J`, `Super+K`, `Super+Y`, et `Super+L` depuis le déplacement du verrouillage.
 

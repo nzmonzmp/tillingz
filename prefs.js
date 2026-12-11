@@ -16,6 +16,10 @@ const SHORTCUTS = [
     ['separator-down', 'Séparateur vers le bas (écran coupé horizontalement)'],
     ['separator-right', 'Séparateur vers la droite (écran coupé verticalement)'],
     ['ratio-reset', 'Séparateur à 50 %'],
+    ['focus-up', 'Focus sur la fenêtre du haut'],
+    ['focus-left', 'Focus sur la fenêtre de gauche'],
+    ['focus-down', 'Focus sur la fenêtre du bas'],
+    ['focus-right', 'Focus sur la fenêtre de droite'],
 ];
 
 export default class TillingzPreferences extends ExtensionPreferences {
@@ -46,6 +50,32 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('gap', gap, 'value', Gio.SettingsBindFlags.DEFAULT);
         layout.add(gap);
+
+        // Mémoire des fenêtres
+        const memory = new Adw.PreferencesGroup({
+            title: 'Mémoire des fenêtres',
+            description: 'Une nouvelle fenêtre (terminal, Firefox…) reprend la zone où son application était rangée, même après une reconnexion.',
+        });
+        page.add(memory);
+        const remember = new Adw.SwitchRow({title: 'Ranger les nouvelles fenêtres'});
+        settings.bind('remember-windows', remember, 'active', Gio.SettingsBindFlags.DEFAULT);
+        memory.add(remember);
+        const forgetRow = new Adw.ActionRow({title: 'Zones mémorisées'});
+        const forget = new Gtk.Button({label: 'Tout oublier', valign: Gtk.Align.CENTER});
+        forget.connect('clicked', () => settings.set_string('window-memory', '{}'));
+        forgetRow.add_suffix(forget);
+        memory.add(forgetRow);
+        const fillMemory = () => {
+            let n = 0;
+            try {
+                n = Object.keys(JSON.parse(settings.get_string('window-memory'))).length;
+            } catch {}
+            forgetRow.subtitle = n === 0 ? 'Aucune application' : `${n} application${n > 1 ? 's' : ''}`;
+            forget.sensitive = n > 0;
+        };
+        fillMemory();
+        const memoryId = settings.connect('changed::window-memory', fillMemory);
+        window.connect('close-request', () => settings.disconnect(memoryId));
 
         // Ratios mémorisés
         const ratios = new Adw.PreferencesGroup({

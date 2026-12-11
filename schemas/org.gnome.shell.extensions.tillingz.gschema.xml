@@ -44,6 +44,22 @@
       <default><![CDATA[['<Super>i']]]></default>
       <summary>Séparateur de l'écran courant à 50 %</summary>
     </key>
+    <key name="focus-up" type="as">
+      <default><![CDATA[['<Super><Alt>o', '<Super><Alt>Up']]]></default>
+      <summary>Focus sur la fenêtre du haut</summary>
+    </key>
+    <key name="focus-left" type="as">
+      <default><![CDATA[['<Super><Alt>k', '<Super><Alt>Left']]]></default>
+      <summary>Focus sur la fenêtre de gauche</summary>
+    </key>
+    <key name="focus-down" type="as">
+      <default><![CDATA[['<Super><Alt>l', '<Super><Alt>Down']]]></default>
+      <summary>Focus sur la fenêtre du bas</summary>
+    </key>
+    <key name="focus-right" type="as">
+      <default><![CDATA[['<Super><Alt>m', '<Super><Alt>Right']]]></default>
+      <summary>Focus sur la fenêtre de droite</summary>
+    </key>
 
     <!-- Réglages -->
     <key name="ratios" type="a{sd}">
@@ -65,6 +81,22 @@
       <default>{}</default>
       <summary>Orientation forcée de la coupure, par connecteur</summary>
       <description>Connecteur → « vertical » (zones gauche/droite) ou « horizontal » (zones haut/bas). Par défaut : paysage → vertical, portrait → horizontal.</description>
+    </key>
+    <key name="remember-windows" type="b">
+      <default>true</default>
+      <summary>Ranger les nouvelles fenêtres là où leur application était rangée</summary>
+    </key>
+    <key name="window-memory" type="s">
+      <default>'{}'</default>
+      <summary>Zones mémorisées par application</summary>
+      <description>JSON : id d'application → {slots: [{connector, zone} ou null…], last: indice de la dernière place utilisée}. zone vaut first, second ou full.</description>
+    </key>
+
+    <!-- Interne -->
+    <key name="edge-tiling-disabled" type="b">
+      <default>false</default>
+      <summary>org.gnome.mutter edge-tiling a été coupé par tillingz</summary>
+      <description>Interne : vrai tant que tillingz a mis edge-tiling à false. Il le rétablit à sa désactivation.</description>
     </key>
   </schema>
 </schemalist>

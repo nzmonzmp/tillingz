@@ -87,6 +87,10 @@ remove_binding org.gnome.desktop.wm.keybindings maximize '<Super>Up'
 remove_binding org.gnome.desktop.wm.keybindings unmaximize '<Super>Down'
 remove_binding org.gnome.mutter.keybindings toggle-tiled-left '<Super>Left'
 remove_binding org.gnome.mutter.keybindings toggle-tiled-right '<Super>Right'
+remove_binding org.gnome.desktop.wm.keybindings switch-to-workspace-left '<Super><Alt>Left'
+remove_binding org.gnome.desktop.wm.keybindings switch-to-workspace-right '<Super><Alt>Right'
+remove_binding org.gnome.shell.keybindings shift-overview-up '<Super><Alt>Up'
+remove_binding org.gnome.shell.keybindings shift-overview-down '<Super><Alt>Down'
 
 # Le verrouillage doit garder un raccourci.
 if [ "$(gsettings get org.gnome.settings-daemon.plugins.media-keys screensaver)" = "@as []" ]; then

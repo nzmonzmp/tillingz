@@ -1,10 +1,12 @@
 // tillingz : 4 zones fixes sur 2 écrans, séparateurs ajustables au clavier.
 // Voir README.md pour le cahier des charges.
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -21,6 +23,19 @@ const ADOPT_TOLERANCE = 24;
 // accepté la configuration : pendant ce délai, on ne conclut pas qu'elle a
 // changé d'écran à la main.
 const SETTLE_US = 1000 * 1000;
+// Distance au bord d'un écran, en pixels, à laquelle une fenêtre lâchée à la
+// souris est rangée dans une zone.
+const EDGE_PX = 16;
+// Rafraîchissement de l'aperçu pendant un déplacement à la souris.
+const PREVIEW_POLL_MS = 30;
+const PREVIEW_ANIM_MS = 150;
+// Nombre de places retenues par application (une par fenêtre ouverte en même
+// temps : deux terminaux côte à côte, plusieurs fenêtres Firefox…).
+const MEMORY_SLOTS = 8;
+// Après avoir rangé une fenêtre qui s'ouvre, on vérifie à ces instants (ms)
+// qu'elle y est toujours : Firefox, par exemple, réapplique ensuite la taille
+// et l'état maximisé de sa session.
+const RESTORE_CHECKS_MS = [250, 600, 1200, 2500, 4000];
 
 const DIRECTIONS = {
     left: {axis: 'x', sign: -1},
@@ -98,10 +113,12 @@ export default class TillingzExtension extends Extension {
         this._signals = [];
         this._keys = [];
         this._grab = null;
+        this._pendingFrames = new Map(); // acteur → id du signal first-frame
         this._cancellable = new Gio.Cancellable();
         this._monitorManager = global.backend.get_monitor_manager();
 
         this._bindKeys();
+        this._disableEdgeTiling();
 
         this._connect(Main.layoutManager, 'monitors-changed',
             () => this._refreshConnectors());
@@ -111,6 +128,8 @@ export default class TillingzExtension extends Extension {
             (_d, win, op) => this._onGrabBegin(win, op));
         this._connect(global.display, 'grab-op-end',
             (_d, win, op) => this._onGrabEnd(win, op));
+        this._connect(global.display, 'window-created',
+            (_d, win) => this._onWindowCreated(win));
         for (const key of ['gap', 'orientation-overrides', 'ratios']) {
             this._connect(this._settings, `changed::${key}`,
                 () => this._reapplyAll());
@@ -128,9 +147,18 @@ export default class TillingzExtension extends Extension {
             obj.disconnect(id);
         this._signals = [];
 
+        for (const [actor, ids] of this._pendingFrames) {
+            for (const id of ids)
+                actor.disconnect(id);
+        }
+        this._pendingFrames = null;
+
         for (const win of [...this._tracked.keys()])
             this._untrack(win);
         this._tracked = null;
+
+        this._stopPreview();
+        this._restoreEdgeTiling();
 
         this._cancellable.cancel();
         this._cancellable = null;
@@ -146,6 +174,25 @@ export default class TillingzExtension extends Extension {
         this._signals.push([obj, obj.connect(signal, handler)]);
     }
 
+    // Le collage natif de mutter (moitiés à 50 %, aperçu qui ne correspond
+    // pas aux zones) est coupé tant que tillingz est actif. Le drapeau est
+    // gardé dans nos réglages pour pouvoir le rétablir même après un plantage.
+    _disableEdgeTiling() {
+        this._mutterSettings = new Gio.Settings({schema_id: 'org.gnome.mutter'});
+        if (this._mutterSettings.get_boolean('edge-tiling')) {
+            this._settings.set_boolean('edge-tiling-disabled', true);
+            this._mutterSettings.set_boolean('edge-tiling', false);
+        }
+    }
+
+    _restoreEdgeTiling() {
+        if (this._settings.get_boolean('edge-tiling-disabled')) {
+            this._mutterSettings.set_boolean('edge-tiling', true);
+            this._settings.set_boolean('edge-tiling-disabled', false);
+        }
+        this._mutterSettings = null;
+    }
+
     _bindKeys() {
         const actions = {
             'move-up': () => this._moveFocused('up'),
@@ -158,6 +205,10 @@ export default class TillingzExtension extends Extension {
             'separator-down': () => this._moveSeparator('down'),
             'separator-right': () => this._moveSeparator('right'),
             'ratio-reset': () => this._resetRatio(),
+            'focus-up': () => this._focusDirection('up'),
+            'focus-left': () => this._focusDirection('left'),
+            'focus-down': () => this._focusDirection('down'),
+            'focus-right': () => this._focusDirection('right'),
         };
         for (const [name, handler] of Object.entries(actions)) {
             Main.wm.addKeybinding(name, this._settings,
@@ -228,7 +279,7 @@ export default class TillingzExtension extends Extension {
             cut = override;
         else
             cut = geometry.width >= geometry.height ? 'vertical' : 'horizontal';
-        return {index, connector, workArea: rectOf(workArea), cut};
+        return {index, connector, geometry: rectOf(geometry), workArea: rectOf(workArea), cut};
     }
 
     _monitors() {
@@ -329,6 +380,9 @@ export default class TillingzExtension extends Extension {
             win.get_window_type() === Meta.WindowType.NORMAL &&
             !win.get_transient_for() &&
             !win.is_attached_dialog() &&
+            // Bureau (DING), docks, etc. : sous Wayland, la fenêtre du bureau
+            // est de type NORMAL, seul skip_taskbar la distingue.
+            !win.is_skip_taskbar() &&
             // allows_resize() est faux pour une fenêtre maximisée.
             (win.allows_resize() || win.can_maximize());
     }
@@ -348,9 +402,14 @@ export default class TillingzExtension extends Extension {
         const entry = this._tracked.get(win);
         if (!entry)
             return null;
-        const full = entry.zone === 'full';
-        if (full !== this._isMaximized(win) || this._indexOf(entry.connector) < 0) {
+        if (this._indexOf(entry.connector) < 0) {
             this._untrack(win);
+            return null;
+        }
+        // Maximisée ou démaximisée hors de tillingz : sa place est vidée, pour
+        // que la prochaine la réutilise au lieu d'en ajouter une.
+        if ((entry.zone === 'full') !== this._isMaximized(win)) {
+            this._release(win);
             return null;
         }
         return entry;
@@ -359,7 +418,7 @@ export default class TillingzExtension extends Extension {
     _track(win, connector, zone, prev = null) {
         let entry = this._tracked.get(win);
         if (!entry) {
-            entry = {signals: [], retry: 0, settleUntil: 0};
+            entry = {signals: [], retry: 0, settleUntil: 0, app: this._appKey(win)};
             entry.signals.push(win.connect('unmanaged', () => this._untrack(win)));
             entry.signals.push(win.connect('position-changed',
                 () => this._onPositionChanged(win)));
@@ -368,7 +427,17 @@ export default class TillingzExtension extends Extension {
         entry.connector = connector;
         entry.zone = zone;
         entry.prev = prev;
+        this._remember(win, entry);
         return entry;
+    }
+
+    // Fenêtre libérée par l'utilisateur (déplacée à la souris) : elle sort de
+    // la table et sa zone est oubliée pour son application.
+    _release(win) {
+        const entry = this._tracked.get(win);
+        if (entry)
+            this._forget(entry);
+        this._untrack(win);
     }
 
     _untrack(win) {
@@ -379,6 +448,8 @@ export default class TillingzExtension extends Extension {
             win.disconnect(id);
         if (entry.retry)
             GLib.source_remove(entry.retry);
+        for (const id of entry.guards ?? [])
+            GLib.source_remove(id);
         this._tracked.delete(win);
         if (this._grab?.win === win)
             this._grab = null;
@@ -390,6 +461,8 @@ export default class TillingzExtension extends Extension {
         if (!entry || this._grab || GLib.get_monotonic_time() < entry.settleUntil)
             return;
         const index = this._indexOf(entry.connector);
+        // Simple sortie de la table, sans oubli : un écran mis en veille ou
+        // débranché déplace aussi les fenêtres.
         if (index >= 0 && win.get_monitor() !== index)
             this._untrack(win);
     }
@@ -485,6 +558,198 @@ export default class TillingzExtension extends Extension {
         }
     }
 
+    // ------------------------------------------------------------- mémoire
+
+    // Chaque application garde une liste ordonnée de places ({connector,
+    // zone}), une par fenêtre qu'elle a eue rangée en même temps. Une fenêtre
+    // suivie retient l'indice de sa place (entry.slot) : la déplacer au
+    // clavier met à jour sa place sans changer l'ordre de la liste.
+    //
+    // À l'ouverture, une fenêtre prend la première place qu'aucune autre
+    // fenêtre ouverte de l'application ne tient. Les fenêtres rouvertes
+    // ensemble (session Firefox) retrouvent donc chacune la leur, dans
+    // l'ordre où elles s'ouvrent. Si toutes les places sont tenues, elle va
+    // à la dernière place utilisée par l'application.
+
+    _appKey(win) {
+        const app = Shell.WindowTracker.get_default().get_window_app(win);
+        const id = app?.get_id();
+        // Les applications sans fichier .desktop ont un id « window:N »
+        // qui change à chaque lancement.
+        if (id && !id.startsWith('window:'))
+            return id;
+        const cls = win.get_wm_class();
+        return cls ? `wm_class:${cls}` : null;
+    }
+
+    _memory() {
+        try {
+            const m = JSON.parse(this._settings.get_string('window-memory'));
+            return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+        } catch {
+            return {};
+        }
+    }
+
+    _saveMemory(m) {
+        const text = JSON.stringify(m);
+        if (text !== this._settings.get_string('window-memory'))
+            this._settings.set_string('window-memory', text);
+    }
+
+    _appMemory(m, key) {
+        const v = m[key];
+        if (Array.isArray(v)) // ancien format : liste seule
+            return {slots: v, last: 0};
+        if (v && Array.isArray(v.slots))
+            return {slots: v.slots, last: Number.isInteger(v.last) ? v.last : 0};
+        return {slots: [], last: 0};
+    }
+
+    // Indices des places tenues par les fenêtres ouvertes de `key`, sauf `except`.
+    _claimed(key, except) {
+        const claimed = new Set();
+        for (const [win, entry] of this._tracked ?? []) {
+            if (win !== except && entry.app === key && Number.isInteger(entry.slot))
+                claimed.add(entry.slot);
+        }
+        return claimed;
+    }
+
+    _remember(win, entry) {
+        if (!this._settings.get_boolean('remember-windows') || !entry.app)
+            return;
+        const m = this._memory();
+        const mem = this._appMemory(m, entry.app);
+        const slot = {connector: entry.connector, zone: entry.zone};
+        let i = entry.slot;
+        if (!Number.isInteger(i) || i >= mem.slots.length) {
+            // Pas encore de place : une place libre identique, sinon une
+            // place vide, sinon une nouvelle, sinon la plus ancienne libre.
+            const claimed = this._claimed(entry.app, win);
+            const free = j => !claimed.has(j);
+            i = mem.slots.findIndex((s, j) => free(j) && s &&
+                s.connector === slot.connector && s.zone === slot.zone);
+            if (i < 0)
+                i = mem.slots.findIndex((s, j) => free(j) && !s);
+            if (i < 0 && mem.slots.length < MEMORY_SLOTS)
+                i = mem.slots.length;
+            if (i < 0)
+                i = mem.slots.findIndex((_s, j) => free(j));
+            if (i < 0)
+                return;
+        }
+        mem.slots[i] = slot;
+        mem.last = i;
+        entry.slot = i;
+        m[entry.app] = mem;
+        this._saveMemory(m);
+    }
+
+    // La place de la fenêtre est vidée (sans décaler celles des autres).
+    _forget(entry) {
+        if (!entry.app || !Number.isInteger(entry.slot))
+            return;
+        const m = this._memory();
+        const mem = this._appMemory(m, entry.app);
+        if (entry.slot < mem.slots.length)
+            mem.slots[entry.slot] = null;
+        entry.slot = undefined;
+        while (mem.slots.length && !mem.slots[mem.slots.length - 1])
+            mem.slots.pop();
+        if (mem.slots.length === 0) {
+            delete m[entry.app];
+        } else {
+            if (!mem.slots[mem.last])
+                mem.last = mem.slots.findIndex(Boolean);
+            m[entry.app] = mem;
+        }
+        this._saveMemory(m);
+    }
+
+    // On attend la première image : l'application est alors connue et la
+    // fenêtre a sa taille initiale.
+    _onWindowCreated(win) {
+        const actor = win.get_compositor_private();
+        if (!actor)
+            return;
+        const done = () => {
+            for (const id of this._pendingFrames?.get(actor) ?? [])
+                actor.disconnect(id);
+            this._pendingFrames?.delete(actor);
+        };
+        const ids = [
+            actor.connect('first-frame', () => {
+                done();
+                this._restore(win);
+            }),
+            actor.connect('destroy', done),
+        ];
+        this._pendingFrames.set(actor, ids);
+    }
+
+    _restore(win) {
+        if (!this._tracked || !this._settings.get_boolean('remember-windows'))
+            return;
+        if (!this._isManageable(win) || this._tracked.has(win))
+            return;
+        const key = this._appKey(win);
+        if (!key)
+            return;
+        const mem = this._appMemory(this._memory(), key);
+        const usable = s => s && this._indexOf(s.connector) >= 0 &&
+            (s.zone === 'full' || HALVES.includes(s.zone));
+        const claimed = this._claimed(key, win);
+        const free = mem.slots.filter((s, j) => !claimed.has(j) && usable(s));
+        // Indice : une fenêtre qui s'ouvre déjà maximisée (état restauré par
+        // l'application) prend de préférence une place plein écran, et
+        // inversement. Sinon, l'ordre de la liste décide.
+        const maximized = this._isMaximized(win);
+        let slot = free.find(s => (s.zone === 'full') === maximized) ?? free[0];
+        if (!slot)
+            slot = usable(mem.slots[mem.last]) ? mem.slots[mem.last] : mem.slots.find(usable);
+        if (!slot)
+            return;
+        const mon = this._monitor(this._indexOf(slot.connector));
+        if (slot.zone === 'full')
+            this._expand(win, mon, null);
+        else
+            this._placeHalf(win, mon, slot.zone);
+        this._guardRestore(win);
+    }
+
+    _guardRestore(win) {
+        const entry = this._tracked.get(win);
+        if (!entry)
+            return;
+        entry.guards = RESTORE_CHECKS_MS.map(ms => {
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                entry.guards = entry.guards.filter(g => g !== id);
+                if (this._tracked?.get(win) === entry)
+                    this._enforce(win, entry);
+                return GLib.SOURCE_REMOVE;
+            });
+            return id;
+        });
+    }
+
+    // Remet la fenêtre dans sa zone si l'application l'en a sortie.
+    _enforce(win, entry) {
+        const index = this._indexOf(entry.connector);
+        if (index < 0)
+            return;
+        const mon = this._monitor(index);
+        if (entry.zone === 'full') {
+            if (!this._isMaximized(win) || win.get_monitor() !== index)
+                this._maximizeOn(win, mon);
+            return;
+        }
+        const rect = this._halfRect(mon, entry.zone);
+        if (win.get_maximized() || win.is_fullscreen() ||
+            !sameRect(win.get_frame_rect(), rect, ADOPT_TOLERANCE))
+            this._place(win, rect);
+    }
+
     // -------------------------------------------------------------- actions
 
     // Une demi-zone passe en plein écran quand on la pousse vers l'extérieur
@@ -513,6 +778,24 @@ export default class TillingzExtension extends Extension {
     _expand(win, mon, half) {
         this._track(win, mon.connector, 'full', half);
         this._maximizeOn(win, mon);
+    }
+
+    // Donne le focus à la fenêtre visible la plus proche dans la direction
+    // `dir`, tous écrans confondus. Les candidats sont parcourus dans l'ordre
+    // d'utilisation récente : à égalité, la plus récemment utilisée gagne.
+    _focusDirection(dir) {
+        const win = global.display.focus_window;
+        if (!win)
+            return;
+        const workspace = global.workspace_manager.get_active_workspace();
+        const candidates = global.display
+            .get_tab_list(Meta.TabList.NORMAL, workspace)
+            .filter(w => w !== win && !w.minimized && w.showing_on_its_workspace())
+            .map(w => ({win: w, rect: rectOf(w.get_frame_rect())}));
+        const src = rectOf(win.get_frame_rect());
+        const tol = 2 * this._settings.get_int('gap') + 2;
+        const target = nearestInDirection(src, candidates, dir, center(src), tol);
+        target?.win.activate(global.get_current_time());
     }
 
     _moveFocused(dir) {
@@ -608,31 +891,182 @@ export default class TillingzExtension extends Extension {
 
     // ------------------------------------------------------ souris (bonus)
 
-    _onGrabBegin(win) {
-        const entry = win ? this._entry(win) : null;
+    _isMoveOp(op) {
+        const base = op & ~(Meta.GrabOp.WINDOW_FLAG_UNCONSTRAINED ?? 0);
+        return base === Meta.GrabOp.MOVING;
+    }
+
+    _onGrabBegin(win, op) {
+        if (this._isManageable(win) && this._isMoveOp(op))
+            this._startPreview(win);
+        const entry = this._isManageable(win) ? this._entry(win) : null;
         this._grab = entry && entry.zone !== 'full'
-            ? {win, rect: rectOf(win.get_frame_rect())}
+            ? {win, op, rect: rectOf(win.get_frame_rect())}
             : null;
     }
 
-    // Une fenêtre en demi-zone redimensionnée à la souris le long du
-    // séparateur fait suivre le ratio (et donc sa voisine). Une fenêtre
-    // déplacée à la souris sort de la table.
-    _onGrabEnd(win) {
+    _onGrabEnd(win, op) {
+        this._stopPreview();
         const grab = this._grab;
         this._grab = null;
+        if (!this._isManageable(win))
+            return;
+
+        // Fenêtre lâchée contre un bord extérieur d'écran : on la range dans
+        // la zone correspondante (après mutter, qui a pu la tuiler à 50 %).
+        if (this._isMoveOp(op)) {
+            const drop = this._edgeDrop();
+            if (drop) {
+                GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                    if (this._tracked && win.get_compositor_private()) {
+                        if (drop.half === 'full')
+                            this._expand(win, drop.mon, null);
+                        else
+                            this._placeHalf(win, drop.mon, drop.half);
+                    }
+                    return GLib.SOURCE_REMOVE;
+                });
+                return;
+            }
+        }
+
         if (!grab || grab.win !== win)
             return;
         const entry = this._tracked.get(win);
         if (!entry)
             return;
-        const index = this._indexOf(entry.connector);
         const f = rectOf(win.get_frame_rect());
         if (sameRect(f, grab.rect))
             return;
+        // Déplacée à la souris ailleurs que contre un bord : elle redevient
+        // libre.
+        if (this._isMoveOp(grab.op)) {
+            this._release(win);
+            return;
+        }
+        this._onResized(win, entry, grab, f);
+    }
+
+    // Zone désignée par le pointeur s'il est contre un bord de son écran. Un
+    // bord partagé avec l'écran voisin compte aussi : le pointeur ne s'y
+    // arrête pas, il faut le lâcher dans la bande de EDGE_PX pixels.
+    // - coupure verticale : ← GAUCHE, → DROITE, ↑ plein écran ;
+    // - coupure horizontale : ↑ HAUT, ↓ BAS, ← ou → demi-zone sous le pointeur.
+    _edgeDrop() {
+        const [x, y] = global.get_pointer();
+        const index = global.display.get_current_monitor();
+        if (index < 0)
+            return null;
+        const mon = this._monitor(index);
+        const g = mon.geometry;
+        const edges = {
+            left: x < g.x + EDGE_PX,
+            right: x >= g.x + g.width - EDGE_PX,
+            up: y < g.y + EDGE_PX,
+            down: y >= g.y + g.height - EDGE_PX,
+        };
+        let half = null;
+        if (mon.cut === 'vertical') {
+            if (edges.left)
+                half = 'first';
+            else if (edges.right)
+                half = 'second';
+            else if (edges.up)
+                half = 'full';
+        } else if (edges.up) {
+            half = 'first';
+        } else if (edges.down) {
+            half = 'second';
+        } else if (edges.left || edges.right) {
+            half = this._halfAt(mon, {x, y});
+        }
+        return half ? {mon, half} : null;
+    }
+
+    // ------------------------------------------------------------- aperçu
+
+    // Pendant un déplacement à la souris, on suit le pointeur et on montre la
+    // zone où la fenêtre irait si elle était lâchée maintenant.
+    _startPreview(win) {
+        this._stopPreview();
+        this._previewWin = win;
+        this._previewKey = null;
+        this._previewTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PREVIEW_POLL_MS, () => {
+            this._updatePreview();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopPreview() {
+        if (this._previewTimer) {
+            GLib.source_remove(this._previewTimer);
+            this._previewTimer = 0;
+        }
+        this._previewWin = null;
+        this._previewKey = null;
+        this._preview?.destroy();
+        this._preview = null;
+    }
+
+    _updatePreview() {
+        const drop = this._edgeDrop();
+        if (!drop) {
+            if (this._previewKey) {
+                this._previewKey = null;
+                this._preview.remove_all_transitions();
+                this._preview.ease({
+                    opacity: 0,
+                    duration: PREVIEW_ANIM_MS,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    onComplete: () => this._preview?.hide(),
+                });
+            }
+            return;
+        }
+        const key = `${drop.mon.index}:${drop.half}`;
+        if (key === this._previewKey)
+            return;
+        const rect = drop.half === 'full'
+            ? drop.mon.workArea
+            : this._halfRect(drop.mon, drop.half);
+
+        if (!this._preview) {
+            this._preview = new St.Widget({style_class: 'tile-preview', visible: false});
+            global.window_group.add_child(this._preview);
+        }
+        const actor = this._previewWin?.get_compositor_private();
+        if (actor?.get_parent() === global.window_group)
+            global.window_group.set_child_below_sibling(this._preview, actor);
+
+        const p = this._preview;
+        p.remove_all_transitions();
+        if (!this._previewKey) {
+            // Apparition : part du pointeur et s'étend jusqu'à la zone.
+            const [x, y] = global.get_pointer();
+            p.set_position(x, y);
+            p.set_size(0, 0);
+            p.opacity = 0;
+            p.show();
+        }
+        this._previewKey = key;
+        p.ease({
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+            opacity: 255,
+            duration: PREVIEW_ANIM_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+    }
+
+    // Une fenêtre en demi-zone redimensionnée à la souris le long du
+    // séparateur fait suivre le ratio (et donc sa voisine).
+    _onResized(win, entry, grab, f) {
+        const index = this._indexOf(entry.connector);
         if (index < 0 || win.get_monitor() !== index ||
             (f.width === grab.rect.width && f.height === grab.rect.height)) {
-            this._untrack(win);
+            this._release(win);
             return;
         }
 
