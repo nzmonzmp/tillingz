@@ -1,8 +1,10 @@
 {
   "uuid": "tillingz@nzmonzmp.github.io",
   "name": "tillingz",
-  "description": "Deux zones par écran, un séparateur réglable au clavier, et des fenêtres qui passent d'une zone à l'autre, d'un écran à l'autre, au clavier ou à la souris. Les fenêtres retrouvent leur zone à la réouverture.",
-  "shell-version": ["46"],
+  "description": "Zones par écran, recoupables à volonté (Super+P / Super+I), séparateurs réglables au clavier ou à la souris, et des fenêtres qui passent d'une zone à l'autre, d'un écran à l'autre, au clavier ou à la souris. Les fenêtres retrouvent leur zone à la réouverture.",
+  "shell-version": [
+    "46"
+  ],
   "settings-schema": "org.gnome.shell.extensions.tillingz",
   "url": "https://github.com/nzmonzmp/tillingz",
   "version": 1
