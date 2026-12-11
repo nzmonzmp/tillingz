@@ -233,3 +233,13 @@ dans un GNOME Shell sans écran, sans toucher à la session en cours, sont dans
 | `prefs.js` | fenêtre de préférences (libadwaita) |
 | `schemas/…gschema.xml` | réglages et raccourcis |
 | `install.sh`, `uninstall.sh` | installation, raccourcis en conflit, restauration |
+
+## Licence
+
+- **Code** (`extension.js`, `prefs.js`, `schemas/`, `install.sh`, `uninstall.sh`,
+  `metadata.json`) : [GNU GPL version 2 ou ultérieure](LICENSE) (`GPL-2.0-or-later`), comme
+  GNOME Shell.
+- **Documentation** (`README.md`, `DESIGN.md`) : [Creative Commons Attribution - Partage dans
+  les mêmes conditions 4.0 International](LICENSE-DOCS) (`CC-BY-SA-4.0`).
+
+© 2026 nzmonzmp

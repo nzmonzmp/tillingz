@@ -268,3 +268,8 @@ redimensionnement à la souris qui fait suivre la fenêtre voisine (le bonus du 
 6. Désactiver l'extension ne laisse ni raccourci ni signal actif, et `uninstall.sh`
    restaure les raccourcis GNOME d'origine.
 gnome-extensions enable tillingz@nzmonzmp.github.io
+
+---
+
+© 2026 nzmonzmp — ce document est sous licence
+[CC BY-SA 4.0](LICENSE-DOCS).

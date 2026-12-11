@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 nzmonzmp
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Désactive et retire tillingz, puis restaure les réglages GNOME notés dans
 # ~/.config/tillingz/gsettings-backup (y compris ceux modifiés à la main avant
 # install.sh) et réactive les extensions désactivées par install.sh.

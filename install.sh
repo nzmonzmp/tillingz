@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 nzmonzmp
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Installe tillingz (lien symbolique de développement) et libère les raccourcis
 # GNOME qui entrent en conflit. Les valeurs d'origine sont ajoutées à
 # ~/.config/tillingz/gsettings-backup (jamais écrasées) pour uninstall.sh.

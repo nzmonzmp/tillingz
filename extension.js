@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nzmonzmp
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // tillingz : deux zones par écran, séparateurs ajustables au clavier.
 // Voir README.md pour l'usage et DESIGN.md pour le fonctionnement détaillé.
 
