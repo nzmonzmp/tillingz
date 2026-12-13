@@ -23,8 +23,8 @@
       <summary>Fenêtre vers la zone de droite</summary>
     </key>
     <key name="toggle-full" type="as">
-      <default>[]</default>
-      <summary>Bascule plein écran / demi-zone</summary>
+      <default><![CDATA[['<Super>j']]]></default>
+      <summary>Bascule plein écran / position précédente</summary>
     </key>
     <key name="separator-up" type="as">
       <default><![CDATA[['<Super><Shift>o']]]></default>
@@ -46,20 +46,24 @@
       <default><![CDATA[['<Super>u']]]></default>
       <summary>Uniformiser les zones de l'écran courant</summary>
     </key>
+    <key name="show-grid" type="as">
+      <default><![CDATA[['<Super>y']]]></default>
+      <summary>Afficher la grille de l'écran courant tant que Super est enfoncé</summary>
+    </key>
     <key name="split-vertical" type="as">
-      <default><![CDATA[['<Super>p']]]></default>
+      <default><![CDATA[['<Super>i']]]></default>
       <summary>Couper la zone active en gauche / droite</summary>
     </key>
     <key name="split-horizontal" type="as">
-      <default><![CDATA[['<Super>i']]]></default>
+      <default><![CDATA[['<Super>p']]]></default>
       <summary>Couper la zone active en haut / bas</summary>
     </key>
     <key name="unsplit-vertical" type="as">
-      <default><![CDATA[['<Super><Shift>p']]]></default>
+      <default><![CDATA[['<Super><Shift>i']]]></default>
       <summary>Retirer le séparateur vertical le plus proche de la zone active</summary>
     </key>
     <key name="unsplit-horizontal" type="as">
-      <default><![CDATA[['<Super><Shift>i']]]></default>
+      <default><![CDATA[['<Super><Shift>p']]]></default>
       <summary>Retirer le séparateur horizontal le plus proche de la zone active</summary>
     </key>
     <key name="focus-up" type="as">

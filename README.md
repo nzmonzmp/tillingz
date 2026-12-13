@@ -97,13 +97,15 @@ de l'écran :
 Le sens de cette première coupure se choisit écran par écran dans les préférences (section
 « Coupure des écrans ») : un écran paysage peut ainsi être coupé en haut / bas.
 
-Chaque zone peut ensuite être **recoupée** : `Super+P` coupe la zone de la fenêtre active
-en gauche / droite, `Super+I` en haut / bas. Par exemple, sur un écran GAUCHE | DROITE,
-`Super+I` depuis DROITE donne trois zones : GAUCHE, et DROITE coupée en haut / bas. La
+Chaque zone peut ensuite être **recoupée** : `Super+I` coupe la zone de la fenêtre active
+en gauche / droite, `Super+P` en haut / bas. Par exemple, sur un écran GAUCHE | DROITE,
+`Super+P` depuis DROITE donne trois zones : GAUCHE, et DROITE coupée en haut / bas. La
 fenêtre active va dans la première moitié (gauche ou haut). Une zone n'est pas recoupée si
-ses moitiés feraient moins de 300 px.
+les fenêtres de l'écran n'y tiendraient plus à leur taille minimale connue (100 px pour une
+fenêtre dont on ne connaît pas la taille minimale) ; les séparateurs voisins bougent au
+besoin pour leur faire de la place.
 
-`Super+Maj+P` retire le séparateur vertical le plus proche de la zone active, `Super+Maj+I`
+`Super+Maj+I` retire le séparateur vertical le plus proche de la zone active, `Super+Maj+P`
 le séparateur horizontal : la zone active s'étend sur la place libérée, et les fenêtres de
 l'autre côté vont dans la zone qui recouvre leur ancien emplacement. On peut retirer tous
 les séparateurs d'un écran : il n'a plus alors qu'une zone.
@@ -122,12 +124,12 @@ split. Les flèches marchent aussi.
 |---|---|---|
 | Fenêtre vers la zone ↑ / ← / ↓ / → | `Super + O / K / L / M` | `Super + ↑ / ← / ↓ / →` |
 | Séparateur vers ↑ / ← / ↓ / → | `Super + Maj + O / K / L / M` | — |
-| Couper la zone en gauche / droite | `Super + P` | — |
-| Couper la zone en haut / bas | `Super + I` | — |
-| Retirer le séparateur vertical / horizontal le plus proche | `Super + Maj + P` / `Super + Maj + I` | — |
+| Couper la zone en gauche / droite | `Super + I` | — |
+| Couper la zone en haut / bas | `Super + P` | — |
+| Retirer le séparateur vertical / horizontal le plus proche | `Super + Maj + I` / `Super + Maj + P` | — |
 | Uniformiser les zones de l'écran | `Super + U` | — |
 | Focus vers la fenêtre ↑ / ← / ↓ / → | `Super + Alt + O / K / L / M` | `Super + Alt + ↑ / ← / ↓ / →` |
-| Bascule plein écran / demi-zone | aucun par défaut | à définir dans les préférences |
+| Bascule plein écran / position précédente | `Super + J` | — |
 
 Tous les raccourcis se changent dans les préférences.
 
@@ -144,6 +146,8 @@ Tous les raccourcis se changent dans les préférences.
   dans la zone d'avant si toutes en sont.
 - Une fenêtre maximisée autrement (double-clic sur la barre de titre…) compte comme plein
   écran.
+- `Super + J` passe la fenêtre en plein écran, puis la ramène à sa position précédente :
+  dans sa zone si elle était rangée, à sa place et à sa taille d'avant si elle était libre.
 
 **Séparateur** : `Super+Maj+K` / `M` déplacent le séparateur vertical le plus proche de la
 zone de la fenêtre active, `Super+Maj+O` / `L` le séparateur horizontal le plus proche. S'il
@@ -154,8 +158,14 @@ zones côte à côte prennent la même largeur, celles empilées la même hauteu
 trois colonnes à un tiers chacune).
 
 **Animations** : les fenêtres que tillingz range ou redimensionne y vont progressivement,
-en une demi-seconde environ. Quand un séparateur bouge, une ligne lumineuse de 20 px, en
-dégradé, le suit puis s'efface. Elle prend la couleur de l'aperçu des zones du thème. Les
+en une demi-seconde environ. Quand un séparateur bouge, toute la grille de l'écran
+s'affiche : une ligne lumineuse de 20 px, en dégradé, sur chaque séparateur ; celles qui
+bougent suivent les fenêtres, puis toutes s'effacent. Elles sont violettes. Après un
+raccourci de tillingz, ou une fenêtre lâchée à la souris avec `Super`, la grille de l'écran
+de la fenêtre active reste affichée tant que `Super` est enfoncé : on voit les zones
+changer au fil des raccourcis, et la grille s'efface quand on relâche `Super`. `Super+Y`
+affiche la grille sans rien changer : par exemple, `Super+Y` puis, sans lâcher `Super`,
+`Maj+P` pour voir quel séparateur on va retirer. Les
 fenêtres cachées (autre espace de travail, réduites) sont placées directement, et rien
 n'est animé si les animations de GNOME sont coupées.
 
@@ -186,7 +196,8 @@ La souris garde son comportement habituel : un clic donne le focus, et une fenê
 à la souris redevient libre.
 
 - **Glisser contre un bord** : lâchée à moins de 16 px d'un bord d'écran, une fenêtre est
-  rangée dans une zone. Pendant le glissement, un aperçu montre où elle ira.
+  rangée dans une zone. Pendant tout le glissement, la grille de l'écran (les lignes des
+  séparateurs) est affichée ; contre un bord, un aperçu montre en plus où ira la fenêtre.
   - bord gauche ou droit : la zone qui touche ce bord sous le pointeur ;
   - bord du haut : la zone du haut sous le pointeur, ou le plein écran si cette zone occupe
     toute la hauteur (écran coupé en gauche / droite) ;
@@ -195,7 +206,9 @@ La souris garde son comportement habituel : un clic donne le focus, et une fenê
   Le bord commun à deux écrans compte aussi. Comme le pointeur le traverse, il faut lâcher
   la fenêtre dans la bande de 16 px.
 - **Redimensionner** une fenêtre rangée le long d'un séparateur déplace ce séparateur, et
-  les fenêtres voisines suivent.
+  les fenêtres voisines suivent. Elles le font en direct, pendant le glissement, et la grille
+  de l'écran reste affichée jusqu'au lâcher. Le séparateur s'arrête à la taille minimale des
+  fenêtres voisines.
 
 ### Mémoire des fenêtres
 

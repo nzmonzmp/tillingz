@@ -15,8 +15,6 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-// Taille minimale (px) d'une zone créée par un nouveau séparateur.
-const MIN_ZONE_PX = 300;
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
 const ZONE_FLOOR_PX = 100;
 // Délais (ms) des vérifications après un placement. Ils s'allongent : une
@@ -55,8 +53,8 @@ const ANIM_FRAME_MS = 16;
 const LINE_PX = 20;
 const LINE_HOLD_MS = 400;
 const LINE_FADE_MS = 300;
-// Couleur de la ligne si le thème ne donne pas celle de l'aperçu des zones.
-const LINE_FALLBACK_COLOR = [53, 132, 228];
+// Couleur des lignes : le violet d'accent de GNOME (#9141ac).
+const LINE_COLOR = [145, 65, 172];
 
 const DIRECTIONS = {
     left: {axis: 'x', sign: -1},
@@ -381,7 +379,9 @@ export default class TillingzExtension extends Extension {
             this._untrack(win);
         this._tracked = null;
 
+        this._releaseGrid();
         this._stopPreview();
+        this._stopLiveResize(this._grab);
         for (const key of [...this._lines?.keys() ?? []])
             this._removeLine(key);
         this._lines = null;
@@ -394,6 +394,7 @@ export default class TillingzExtension extends Extension {
         this._cancellable.cancel();
         this._cancellable = null;
         this._connectors = null;
+        this._stopLiveResize(this._grab);
         this._grab = null;
         this._grabbing = null;
         this._monitorManager = null;
@@ -437,6 +438,8 @@ export default class TillingzExtension extends Extension {
             'separator-down': () => this._moveSeparator('down'),
             'separator-right': () => this._moveSeparator('right'),
             'ratio-reset': () => this._resetRatio(),
+            // Rien à faire : la grille est tenue comme après tout raccourci.
+            'show-grid': () => {},
             'split-vertical': () => this._splitZone('v'),
             'split-horizontal': () => this._splitZone('h'),
             'unsplit-vertical': () => this._unsplitZone('v'),
@@ -448,7 +451,10 @@ export default class TillingzExtension extends Extension {
         };
         for (const [name, handler] of Object.entries(actions)) {
             Main.wm.addKeybinding(name, this._settings,
-                Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, handler);
+                Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => {
+                    handler();
+                    this._holdGrid();
+                });
             this._keys.push(name);
         }
     }
@@ -834,13 +840,17 @@ export default class TillingzExtension extends Extension {
     }
 
     // Coupe la zone active en deux (`orient` : 'v' gauche / droite, 'h'
-    // haut / bas). Ses fenêtres vont dans la première moitié.
+    // haut / bas). Ses fenêtres vont dans la première moitié. La coupure est
+    // refusée seulement si les fenêtres de l'écran n'y tiendraient plus, à
+    // leur taille minimale connue (ZONE_FLOOR_PX sans taille connue) : les
+    // séparateurs peuvent bouger pour leur faire de la place, mais aucune ne
+    // doit partir sur un autre écran.
     _splitZone(orient) {
         const {mon, ws, tree, path} = this._activeZone();
-        const area = nodeArea(tree, path, mon.workArea);
-        if ((orient === 'v' ? area.width : area.height) < 2 * MIN_ZONE_PX)
+        const split = withNode(tree, path, {split: orient, ratio: 0.5, a: {}, b: {}});
+        if (!fitTree(cloneTree(split), '', mon.workArea, this._zoneMins(mon, split, ws)))
             return;
-        this._saveLayout(mon, withNode(tree, path, {split: orient, ratio: 0.5, a: {}, b: {}}), ws);
+        this._saveLayout(mon, split, ws);
     }
 
     // Retire le séparateur d'orientation `orient` le plus proche de la zone
@@ -885,21 +895,29 @@ export default class TillingzExtension extends Extension {
 
     // ------------------------------------------------------------- lignes
 
-    // Une ligne en dégradé (LINE_PX de large, transparente sur les bords)
-    // accompagne chaque séparateur qui se déplace, au même rythme que les
-    // fenêtres, puis s'efface.
+    // Quand un séparateur se déplace, toute la grille s'affiche : une ligne
+    // en dégradé (LINE_PX de large, transparente sur les bords) sur chaque
+    // séparateur de l'écran. Celles qui bougent suivent les fenêtres, au même
+    // rythme ; toutes s'effacent ensuite.
     _showMovedSeparators(mon, ws, before, after) {
+        const moved = (a, b) => !isLeaf(a) && !isLeaf(b) && a.split === b.split &&
+            (a.ratio !== b.ratio || moved(a.a, b.a) || moved(a.b, b.b));
+        if (!moved(before, after))
+            return;
         const wa = mon.workArea;
+        // `a` : le nœud de même chemin avant le changement, si la structure
+        // est la même jusque-là ; sinon null (la ligne apparaît sur place).
         const walk = (a, b, path) => {
-            if (isLeaf(a) || isLeaf(b) || a.split !== b.split)
+            if (isLeaf(b))
                 return;
-            if (a.ratio !== b.ratio) {
-                this._showLine(`${mon.connector}:${ws}:${path}`, b.split,
-                    this._separatorRect(b.split, a.ratio, nodeArea(before, path, wa)),
-                    this._separatorRect(b.split, b.ratio, nodeArea(after, path, wa)));
-            }
-            walk(a.a, b.a, `${path}a`);
-            walk(a.b, b.b, `${path}b`);
+            const same = !isLeaf(a) && a.split === b.split;
+            const to = this._separatorRect(b.split, b.ratio, nodeArea(after, path, wa));
+            const from = same
+                ? this._separatorRect(b.split, a.ratio, nodeArea(before, path, wa))
+                : to;
+            this._showLine(`${mon.connector}:${ws}:${path}`, b.split, from, to);
+            walk(same ? a.a : null, b.a, `${path}a`);
+            walk(same ? a.b : null, b.b, `${path}b`);
         };
         walk(before, after, '');
     }
@@ -916,26 +934,14 @@ export default class TillingzExtension extends Extension {
         return {x: area.x, y: y - half, width: area.width, height: LINE_PX};
     }
 
-    // Couleur de l'aperçu des zones du thème (tile-preview), opaque.
-    _lineColor() {
-        if (!this._lineRgb) {
-            this._lineRgb = LINE_FALLBACK_COLOR;
-            const probe = new St.Widget({style_class: 'tile-preview', visible: false});
-            Main.layoutManager.uiGroup.add_child(probe);
-            try {
-                const c = probe.get_theme_node().get_background_color();
-                if (c.alpha > 0)
-                    this._lineRgb = [c.red, c.green, c.blue];
-            } catch {}
-            probe.destroy();
-        }
-        return this._lineRgb;
-    }
-
-    _showLine(key, split, from, to) {
+    // `live` : la ligne reste affichée (redimensionnement ou déplacement à la
+    // souris en cours, Super enfoncé : voir _fadeLines). `animate` : elle
+    // glisse jusqu'à `to` au lieu de s'y mettre tout de suite. Tant que la
+    // grille est tenue (_holdGrid), toute ligne reste affichée.
+    _showLine(key, split, from, to, live = false, animate = !live) {
         let line = this._lines.get(key);
         if (!line) {
-            const [r, g, b] = this._lineColor();
+            const [r, g, b] = LINE_COLOR;
             const dir = split === 'v' ? 'horizontal' : 'vertical';
             const half = (start, end) => new St.Widget({
                 x_expand: true,
@@ -953,11 +959,19 @@ export default class TillingzExtension extends Extension {
             line = {actor, timer: 0};
             this._lines.set(key, line);
         }
-        if (line.timer)
+        if (line.timer) {
             GLib.source_remove(line.timer);
+            line.timer = 0;
+        }
         const actor = line.actor;
         actor.remove_all_transitions();
         actor.opacity = 255;
+        line.live = live || !!this._gridHold;
+        if (!animate) {
+            actor.set_position(to.x, to.y);
+            actor.set_size(to.width, to.height);
+            return;
+        }
         actor.ease({
             x: to.x,
             y: to.y,
@@ -966,9 +980,15 @@ export default class TillingzExtension extends Extension {
             duration: ANIM_MS,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
-        line.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANIM_MS + LINE_HOLD_MS, () => {
+        if (!line.live)
+            this._fadeLine(key, line, ANIM_MS + LINE_HOLD_MS);
+    }
+
+    // La ligne s'efface dans `delay` ms.
+    _fadeLine(key, line, delay) {
+        line.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             line.timer = 0;
-            actor.ease({
+            line.actor.ease({
                 opacity: 0,
                 duration: LINE_FADE_MS,
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
@@ -981,6 +1001,30 @@ export default class TillingzExtension extends Extension {
         });
     }
 
+    // Les lignes restées affichées (redimensionnement fini) s'effacent.
+    _fadeLines() {
+        for (const [key, line] of this._lines ?? []) {
+            if (line.live) {
+                line.live = false;
+                this._fadeLine(key, line, LINE_HOLD_MS);
+            }
+        }
+    }
+
+    // Toute la grille de `tree`, lignes à leur place et sans effacement.
+    _showGridLive(mon, ws, tree) {
+        const walk = (node, path) => {
+            if (isLeaf(node))
+                return;
+            const rect = this._separatorRect(node.split, node.ratio,
+                nodeArea(tree, path, mon.workArea));
+            this._showLine(`${mon.connector}:${ws}:${path}`, node.split, rect, rect, true);
+            walk(node.a, `${path}a`);
+            walk(node.b, `${path}b`);
+        };
+        walk(tree, '');
+    }
+
     _removeLine(key) {
         const line = this._lines.get(key);
         if (!line)
@@ -989,6 +1033,91 @@ export default class TillingzExtension extends Extension {
             GLib.source_remove(line.timer);
         line.actor.destroy();
         this._lines.delete(key);
+    }
+
+    // ------------------------------------------------------- grille tenue
+
+    // Après un raccourci de tillingz, ou un déplacement ou redimensionnement
+    // à la souris lâché avec Super enfoncé, la grille de l'écran de la
+    // fenêtre active reste affichée tant que Super est enfoncé. Elle suit les
+    // changements de disposition, d'écran et d'espace de travail, et
+    // s'efface au relâchement.
+    _superDown() {
+        const [, , mods] = global.get_pointer();
+        return (mods & Clutter.ModifierType.MOD4_MASK) !== 0;
+    }
+
+    _holdGrid() {
+        if (!this._superDown())
+            return;
+        this._gridHold = true;
+        this._holdSig = null;
+        this._refreshHeldGrid();
+        if (this._holdTimer)
+            return;
+        this._holdTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PREVIEW_POLL_MS, () => {
+            if (!this._superDown()) {
+                this._holdTimer = 0;
+                this._releaseGrid();
+                return GLib.SOURCE_REMOVE;
+            }
+            this._refreshHeldGrid();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _releaseGrid() {
+        if (this._holdTimer) {
+            GLib.source_remove(this._holdTimer);
+            this._holdTimer = 0;
+        }
+        if (!this._gridHold)
+            return;
+        this._gridHold = false;
+        this._holdSig = null;
+        // Pendant un geste à la souris, c'est lui qui efface la grille.
+        if (!this._previewTimer && !this._grab?.placed)
+            this._fadeLines();
+    }
+
+    _refreshHeldGrid() {
+        // Un geste à la souris en cours affiche déjà sa propre grille.
+        if (this._previewTimer || this._grab?.placed)
+            return;
+        const focus = global.display.focus_window;
+        const index = focus && this._isManageable(focus)
+            ? focus.get_monitor()
+            : global.display.get_current_monitor();
+        if (index < 0)
+            return;
+        const mon = this._monitor(index);
+        const ws = this._activeWs();
+        const tree = this._layout(mon, ws);
+        const wa = mon.workArea;
+        const sig = JSON.stringify([mon.connector, ws, wa, tree]);
+        if (sig === this._holdSig)
+            return;
+        this._holdSig = sig;
+        const wanted = new Map();
+        const walk = (node, path) => {
+            if (isLeaf(node))
+                return;
+            wanted.set(`${mon.connector}:${ws}:${path}`,
+                [node.split, this._separatorRect(node.split, node.ratio,
+                    nodeArea(tree, path, wa))]);
+            walk(node.a, `${path}a`);
+            walk(node.b, `${path}b`);
+        };
+        walk(tree, '');
+        // Séparateurs disparus, autre écran ou autre espace : effacés.
+        for (const [key, line] of this._lines) {
+            if (line.live && !wanted.has(key)) {
+                line.live = false;
+                this._fadeLine(key, line, 0);
+            }
+        }
+        for (const [key, [split, rect]] of wanted)
+            this._showLine(key, split, rect, rect, true, true);
     }
 
     // ----------------------------------------------------------------- zones
@@ -1085,6 +1214,7 @@ export default class TillingzExtension extends Extension {
         entry.connector = connector;
         entry.zone = zone;
         entry.prev = prev;
+        entry.freeRect = null; // voir _toggleFocused
         this._remember(win, entry);
         return entry;
     }
@@ -1110,8 +1240,10 @@ export default class TillingzExtension extends Extension {
         for (const id of entry.guards ?? [])
             GLib.source_remove(id);
         this._tracked.delete(win);
-        if (this._grab?.win === win)
+        if (this._grab?.win === win) {
+            this._stopLiveResize(this._grab);
             this._grab = null;
+        }
     }
 
     // Une fenêtre envoyée à la main sur un autre écran sort de la table.
@@ -1678,6 +1810,12 @@ export default class TillingzExtension extends Extension {
             this._placeZone(win, target.mon, target.path);
     }
 
+    // Bascule plein écran / position précédente :
+    // - une fenêtre rangée passe en plein écran puis revient dans sa zone ;
+    // - une fenêtre libre passe en plein écran puis revient libre, à la
+    //   place et à la taille qu'elle avait (entry.freeRect) ;
+    // - une fenêtre maximisée hors de tillingz est démaximisée (mutter lui
+    //   rend sa taille d'avant).
     _toggleFocused() {
         const win = this._focused();
         if (!win)
@@ -1686,18 +1824,26 @@ export default class TillingzExtension extends Extension {
         const ref = center(win.get_frame_rect());
 
         if (entry?.zone === 'full') {
+            const rect = entry.freeRect;
+            if (entry.prev == null && rect) {
+                this._release(win);
+                win.unmaximize(Meta.MaximizeFlags.BOTH);
+                win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
+                return;
+            }
             const mon = this._monitor(this._indexOf(entry.connector));
             this._placeZone(win, mon, entry.prev ?? this._leafAt(mon, ref));
         } else if (entry) {
             const mon = this._monitor(this._indexOf(entry.connector));
             this._expand(win, mon, entry.zone);
+        } else if (this._isMaximized(win)) {
+            win.unmaximize(Meta.MaximizeFlags.BOTH);
         } else {
-            const mon = this._monitor(win.get_monitor());
-            const path = this._leafAt(mon, ref);
+            const rect = rectOf(win.get_frame_rect());
             if (win.get_maximized())
-                this._placeZone(win, mon, path);
-            else
-                this._expand(win, mon, path);
+                win.unmaximize(Meta.MaximizeFlags.BOTH);
+            this._expand(win, this._monitor(win.get_monitor()), null);
+            this._tracked.get(win).freeRect = rect;
         }
     }
 
@@ -1718,6 +1864,8 @@ export default class TillingzExtension extends Extension {
         this._grab = entry && entry.zone !== 'full'
             ? {win, op, rect: rectOf(win.get_frame_rect())}
             : null;
+        if (this._grab && !this._isMoveOp(op))
+            this._startLiveResize(this._grab);
     }
 
     _onGrabEnd(win, op) {
@@ -1725,6 +1873,18 @@ export default class TillingzExtension extends Extension {
         this._stopPreview();
         const grab = this._grab;
         this._grab = null;
+        if (grab?.placed) {
+            this._stopLiveResize(grab);
+            this._fadeLines();
+        }
+        this._endGrab(win, op, grab);
+        if (grab?.placed)
+            this._resettleLive(grab);
+        if (this._isManageable(win))
+            this._holdGrid();
+    }
+
+    _endGrab(win, op, grab) {
         if (!this._isManageable(win))
             return;
 
@@ -1806,15 +1966,36 @@ export default class TillingzExtension extends Extension {
     // ------------------------------------------------------------- aperçu
 
     // Pendant un déplacement à la souris, on suit le pointeur et on montre la
-    // zone où la fenêtre irait si elle était lâchée maintenant.
+    // zone où la fenêtre irait si elle était lâchée maintenant. La grille de
+    // l'écran sous le pointeur (lignes des séparateurs) reste affichée
+    // pendant tout le déplacement.
     _startPreview(win) {
         this._stopPreview();
         this._previewWin = win;
         this._previewKey = null;
+        this._gridKey = null;
+        this._updateGrid();
         this._previewTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PREVIEW_POLL_MS, () => {
+            this._updateGrid();
             this._updatePreview();
             return GLib.SOURCE_CONTINUE;
         });
+    }
+
+    // Grille de l'écran sous le pointeur ; celle de l'écran quitté s'efface.
+    _updateGrid() {
+        const index = global.display.get_current_monitor();
+        if (index < 0)
+            return;
+        const mon = this._monitor(index);
+        const ws = this._activeWs();
+        const key = `${mon.connector}:${ws}`;
+        if (key === this._gridKey)
+            return;
+        if (this._gridKey)
+            this._fadeLines();
+        this._gridKey = key;
+        this._showGridLive(mon, ws, this._layout(mon, ws));
     }
 
     _stopPreview() {
@@ -1823,6 +2004,9 @@ export default class TillingzExtension extends Extension {
             this._previewTimer = 0;
         }
         this._previewWin = null;
+        if (this._gridKey)
+            this._fadeLines();
+        this._gridKey = null;
         this._previewKey = null;
         this._preview?.destroy();
         this._preview = null;
@@ -1849,7 +2033,6 @@ export default class TillingzExtension extends Extension {
         const rect = drop.zone === 'full'
             ? drop.mon.workArea
             : this._zoneRect(drop.mon, drop.zone);
-
         if (!this._preview) {
             this._preview = new St.Widget({style_class: 'tile-preview', visible: false});
             global.window_group.add_child(this._preview);
@@ -1894,8 +2077,16 @@ export default class TillingzExtension extends Extension {
         const ws = this._wsOf(win);
         const tree = this._layout(mon, ws);
         const path = normalizePath(tree, entry.zone);
+        const moved = this._dragSeparators(mon, tree, path, grab.rect, f);
+        if (!moved || !this._saveLayout(mon, tree, ws))
+            this._place(win, this._zones(mon, tree).find(z => z.path === path).rect);
+    }
+
+    // Déplace dans `tree` les séparateurs des bords de la zone `path` qu'une
+    // fenêtre, de cadre `g` au début de la prise, a bougés (cadre `f`).
+    // Renvoie vrai si un séparateur a bougé.
+    _dragSeparators(mon, tree, path, g, f) {
         const gap = this._settings.get_int('gap');
-        const g = grab.rect;
         // [axe, taille, sens du séparateur, côté de la zone, bord bougé, position]
         const edges = [
             ['x', 'width', 'v', 'a', f.x + f.width !== g.x + g.width, f.x + f.width + Math.floor(gap / 2)],
@@ -1915,7 +2106,87 @@ export default class TillingzExtension extends Extension {
             moved = true;
             node.ratio = round3(clamp((at - area[pos]) / area[size], 0.001, 0.999));
         }
-        if (!moved || !this._saveLayout(mon, tree, ws))
-            this._place(win, this._zones(mon, tree).find(z => z.path === path).rect);
+        return moved;
+    }
+
+    // ------------------------------------------- redimensionnement en direct
+
+    // Pendant un redimensionnement à la souris, la grille suit le bord tiré :
+    // les séparateurs bougent avec lui (sans descendre sous les tailles
+    // minimales), les fenêtres voisines s'ajustent aussitôt et toutes les
+    // lignes de la grille restent affichées. Rien n'est enregistré avant le
+    // lâcher (_onResized).
+    _startLiveResize(grab) {
+        grab.placed = new Map(); // fenêtre voisine → dernier rectangle demandé
+        grab.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANIM_FRAME_MS, () => {
+            this._updateLiveResize(grab);
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopLiveResize(grab) {
+        if (grab?.timer) {
+            GLib.source_remove(grab.timer);
+            grab.timer = 0;
+        }
+    }
+
+    _updateLiveResize(grab) {
+        const win = grab.win;
+        const entry = this._tracked?.get(win);
+        if (!entry || entry.zone === 'full')
+            return;
+        const index = this._indexOf(entry.connector);
+        const f = rectOf(win.get_frame_rect());
+        if (index < 0 || win.get_monitor() !== index || sameRect(f, grab.rect))
+            return;
+        const mon = this._monitor(index);
+        const ws = this._wsOf(win);
+        // Disposition et tailles minimales lues une fois par prise.
+        if (grab.base?.connector !== mon.connector || grab.base.ws !== ws) {
+            const tree = this._layout(mon, ws);
+            grab.base = {connector: mon.connector, ws, tree,
+                mins: this._zoneMins(mon, tree, ws)};
+        }
+        const tree = cloneTree(grab.base.tree);
+        const path = normalizePath(tree, entry.zone);
+        this._dragSeparators(mon, tree, path, grab.rect, f);
+        fitTree(tree, '', mon.workArea, grab.base.mins);
+        if (ws === this._activeWs())
+            this._showGridLive(mon, ws, tree);
+        const zones = this._zones(mon, tree);
+        for (const [w, e] of this._windowsOn(mon, ws)) {
+            if (w === win || w.minimized || w.get_maximized() || w.is_fullscreen())
+                continue;
+            const p = normalizePath(tree, e.zone);
+            const rect = zones.find(z => z.path === p).rect;
+            if (sameRect(grab.placed.get(w) ?? rectOf(w.get_frame_rect()), rect))
+                continue;
+            grab.placed.set(w, rect);
+            this._stopAnim(e);
+            if (e.retry) {
+                GLib.source_remove(e.retry);
+                e.retry = 0;
+            }
+            this._settle(w);
+            w.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
+        }
+    }
+
+    // Après le lâcher : une voisine déplacée en direct que la disposition
+    // enregistrée n'a pas replacée (rien d'enregistré, fenêtre libérée…)
+    // retourne dans sa zone.
+    _resettleLive(grab) {
+        for (const w of grab.placed.keys()) {
+            const e = this._tracked?.get(w);
+            if (!e || e.anim || e.zone === 'full')
+                continue;
+            const index = this._indexOf(e.connector);
+            if (index < 0)
+                continue;
+            const rect = this._zoneRect(this._monitor(index), e.zone, this._wsOf(w));
+            if (!sameRect(rectOf(w.get_frame_rect()), rect))
+                this._place(w, rect);
+        }
     }
 }

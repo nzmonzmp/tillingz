@@ -90,8 +90,11 @@ continue de marcher si les écrans changent.
   dans la demi-zone la plus proche de l'écran voisin. Une fenêtre maximisée hors de
   tillingz (double-clic sur la barre de titre…) compte comme plein écran. Il s'agit
   d'une **maximisation** (`Meta.MaximizeFlags.BOTH`), pas du plein écran applicatif.
-- **Bascule plein écran / demi-zone** : action encore disponible, mais **sans raccourci
-  par défaut** (`toggle-full = []`). On peut lui en donner un dans les préférences.
+- **Bascule plein écran / position précédente** (`toggle-full`, **Super + J**) : une
+  fenêtre rangée passe en plein écran puis revient dans sa zone ; une fenêtre libre passe
+  en plein écran puis revient libre, à la place et à la taille qu'elle avait (rectangle
+  gardé dans l'entrée de suivi, `freeRect`) ; une fenêtre maximisée hors de tillingz est
+  démaximisée.
 - **Remise à 50 %** du séparateur de l'écran courant.
 - **Fenêtres ignorées** : dialogues, fenêtres transitoires ou modales, fenêtres non
   redimensionnables, fenêtres hors barre des tâches (`skip_taskbar` : bureau DING, docks),
@@ -136,7 +139,9 @@ continue de marcher si les écrans changent.
   (par exemple le bord droit de l'écran de gauche pour `DROITE`). Selon l'écran : sur un écran coupé verticalement, ← `GAUCHE`, → `DROITE`, ↑ plein écran ; sur un
   écran coupé horizontalement, ↑ `HAUT`, ↓ `BAS`, ← ou → la demi-zone sous le pointeur.
   Pendant le glissement, un **aperçu** (style `tile-preview` du thème GNOME) montre la zone
-  visée. Le collage natif de mutter (`org.gnome.mutter edge-tiling`) est coupé tant que
+  visée. La grille de l'écran sous le pointeur (mêmes lignes qu'au redimensionnement) reste
+  affichée pendant tout le déplacement, même loin des bords ; elle suit le pointeur d'un écran
+  à l'autre et s'efface au lâcher. Le collage natif de mutter (`org.gnome.mutter edge-tiling`) est coupé tant que
   tillingz est actif, puis rétabli à sa désactivation s'il était activé avant (drapeau
   interne `edge-tiling-disabled`).
 
@@ -171,7 +176,7 @@ par main), sous firmware ZMK. Ce qui compte pour les raccourcis :
 | Fenêtre vers la zone ← | **Super + K** | Super + ← |
 | Fenêtre vers la zone ↓ | **Super + L** | Super + ↓ |
 | Fenêtre vers la zone → | **Super + M** | Super + → |
-| Bascule plein écran / demi-zone | — (voir §2, les flèches suffisent) | — |
+| Bascule plein écran / position précédente | **Super + J** | — |
 | Séparateur de l'écran courant vers le haut | **Super + Maj + O** | — |
 | Séparateur de l'écran courant vers la gauche | **Super + Maj + K** | — |
 | Séparateur de l'écran courant vers le bas | **Super + Maj + L** | — |
@@ -190,7 +195,7 @@ croisent la coupure agissent : `K`/`M` sur l'écran coupé verticalement, `O`/`L
 coupé horizontalement. Les autres ne font rien. Maj + lettre reste acceptable, contrairement
 à Maj + flèche (une seule couche, pas de Nav). Les secondaires `Super+Maj+flèches` ne sont
 pas proposés : GNOME les utilise déjà pour `move-to-monitor-*`.
-Le plein écran passe par `O` et `L` (§2), ce qui laisse `J` libre. Tous ces raccourcis
+Le plein écran passe aussi par `O` et `L` (§2) ; `J`, libre, sert à la bascule. Tous ces raccourcis
 doivent être des clés GSettings (`as`) modifiables.
 
 ### Conflits avec GNOME 46 (relevés sur la machine)
@@ -206,7 +211,7 @@ doivent être des clés GSettings (`as`) modifiables.
 | `Super+Maj+flèches` | `move-to-monitor-*` | Pas touché |
 | `Super+Alt+flèches` | `org.gnome.desktop.wm.keybindings switch-to-workspace-left/right` (←/→), `org.gnome.shell.keybindings shift-overview-up/down` (↑/↓) | **Retirés par `install.sh`** : le focus de tillingz les utilise. Les espaces de travail restent sur `Super+PgPréc/PgSuiv` et `Ctrl+Alt+←/→` ; la vue d'ensemble garde `Super` et `Super+A`. |
 
-Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`, `Super+J`, `Super+K`, `Super+Y`, et `Super+L` depuis le déplacement du verrouillage.
+Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`, `Super+J`, `Super+K`, et `Super+L` depuis le déplacement du verrouillage. `Super+Y` affiche la grille.
 
 `install.sh` sauvegarde les valeurs d'origine dans `~/.config/tillingz/gsettings-backup`
 (il complète ce fichier sans l'écraser) avant de les changer, et `uninstall.sh` les
@@ -214,12 +219,17 @@ restaure.
 
 ### Séparateurs multiples (ajout ultérieur)
 
-Chaque zone peut être recoupée : `Super+P` en gauche / droite, `Super+I` en haut / bas ;
-`Super+Maj+P` / `Super+Maj+I` retirent le séparateur vertical / horizontal le plus proche
+Chaque zone peut être recoupée : `Super+I` en gauche / droite, `Super+P` en haut / bas ;
+`Super+Maj+I` / `Super+Maj+P` retirent le séparateur vertical / horizontal le plus proche
 de la zone active (la zone active s'étend sur toute la place du séparateur retiré). La remise
 à 50 % devient « uniformiser » sur `Super+U` : chaque séparateur de l'écran partage sa place
 au prorata du nombre de colonnes (ou de rangées) de chaque côté, pour des zones de même
 taille (puis ajustées aux tailles minimales des fenêtres).
+Une coupure n'est refusée que si les fenêtres de l'écran n'y tiendraient plus à leur taille
+minimale connue (`ZONE_FLOOR_PX`, 100 px, sans taille connue) : les séparateurs voisins
+bougent au besoin, mais aucune fenêtre ne part sur un autre écran. L'ancien seuil fixe
+(moitiés d'au moins 300 px) empêchait de couper une zone de moins de 600 px, même pour un
+terminal capable de descendre bien plus bas.
 
 - **Modèle** : la disposition d'un écran est un arbre binaire, enregistré en JSON dans la
   clé `layouts` (par espace de travail, connecteur → arbre). Un séparateur est `{split: 'v' | 'h', ratio, a, b}`
@@ -234,10 +244,31 @@ taille (puis ajustées aux tailles minimales des fenêtres).
   repart de la position courante ; une prise à la souris arrête l'animation. Les fenêtres
   cachées, celles qui sortent du plein écran ou de la maximisation (mutter anime déjà) et
   le cas `enable-animations = false` ne sont pas animés. `_saveLayout` compare l'ancienne et
-  la nouvelle disposition de l'espace affiché : chaque séparateur dont le ratio change est
-  accompagné d'une ligne de 20 px (`LINE_PX`), deux demi-largeurs en dégradé transparent →
-  couleur → transparent, couleur du `tile-preview` du thème. Elle glisse au même rythme que
-  les fenêtres, reste 400 ms puis s'efface en 300 ms.
+  la nouvelle disposition de l'espace affiché : dès qu'un ratio change, toute la grille
+  s'affiche, une ligne de 20 px (`LINE_PX`) sur chaque séparateur de l'écran, deux
+  demi-largeurs en dégradé transparent → couleur → transparent, dans le violet d'accent de
+  GNOME (`LINE_COLOR`, #9141ac). Les lignes qui bougent glissent au même rythme que les fenêtres ; toutes restent
+  400 ms puis s'effacent en 300 ms.
+- **Redimensionnement à la souris en direct** : pendant la prise (`grab-op-begin` sans
+  déplacement), `_updateLiveResize` relit le cadre de la fenêtre toutes les 16 ms, déplace
+  les séparateurs de ses bords dans une copie de la disposition (`_dragSeparators`, partagé
+  avec `_onResized`), l'ajuste aux tailles minimales (`fitTree`, besoins lus une fois par
+  prise) et place les voisines directement (`move_resize_frame`, sans animation ni
+  vérification). La grille entière est affichée sans effacement (`_showGridLive`). Rien
+  n'est enregistré avant le lâcher : `_onResized` enregistre comme avant, les lignes
+  repartent de leur position courante puis s'effacent (`_fadeLines`), et une voisine que
+  rien n'a replacée (fenêtre libérée, disposition inchangée) retourne dans sa zone
+  (`_resettleLive`).
+- **Grille tenue par Super** : chaque raccourci de tillingz appelle `_holdGrid` après son
+  action, comme `_onGrabEnd` après un geste à la souris sur une fenêtre gérée. Si Super est
+  enfoncé (`MOD4_MASK` dans les modificateurs de `global.get_pointer()`), la grille de
+  l'écran de la fenêtre active (à défaut, celui du pointeur) s'affiche et un relevé toutes
+  les 30 ms suit Super. Tant qu'il est enfoncé, `_showLine` n'efface aucune ligne
+  (`_gridHold`). `_refreshHeldGrid` compare une signature (écran, espace, zone de travail,
+  disposition) : à chaque changement, les lignes glissent à leur nouvelle place, les
+  nouvelles apparaissent et celles qui ne sont plus de la grille s'effacent. Au relâchement,
+  `_releaseGrid` efface tout (`_fadeLines`), sauf pendant un geste à la souris, qui affiche
+  et efface sa propre grille. Super seul (vue d'ensemble) n'affiche rien.
 - **Une disposition par espace de travail** : `layouts` est un tableau indexé par le rang de
   l'espace (`[{connecteur: arbre}, …]`). L'ancien format (un seul objet) est copié sur chaque
   espace au premier lancement. Les dispositions suivent les espaces (`workspace-added`,
