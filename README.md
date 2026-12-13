@@ -153,6 +153,12 @@ fenêtre atteindrait sa taille minimale. `Super+U` uniformise les zones de l'éc
 zones côte à côte prennent la même largeur, celles empilées la même hauteur (par exemple
 trois colonnes à un tiers chacune).
 
+**Animations** : les fenêtres que tillingz range ou redimensionne y vont progressivement,
+en une demi-seconde environ. Quand un séparateur bouge, une ligne lumineuse de 20 px, en
+dégradé, le suit puis s'efface. Elle prend la couleur de l'aperçu des zones du thème. Les
+fenêtres cachées (autre espace de travail, réduites) sont placées directement, et rien
+n'est animé si les animations de GNOME sont coupées.
+
 **Espaces de travail** : chaque espace de travail a sa propre disposition, sur chaque écran.
 Séparateurs, coupures et uniformisation ne changent que l'espace affiché. Un nouvel espace
 reprend la disposition de celui où l'on est. Une fenêtre envoyée sur un autre espace y

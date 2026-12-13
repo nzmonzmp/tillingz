@@ -228,6 +228,16 @@ taille (puis ajustées aux tailles minimales des fenêtres).
   c'est ce que retiennent la table de suivi et la mémoire des fenêtres. Les anciennes
   demi-zones `first` / `second` deviennent `a` / `b`, et l'ancienne clé `ratios` donne le
   ratio de la racine tant qu'un écran n'a pas de disposition enregistrée.
+- **Animations** : `_place` mène une fenêtre visible à sa zone en 500 ms (`ANIM_MS`), par
+  une suite de `move_resize_frame` toutes les 16 ms (ease-out cubique, `_animate`). Les
+  vérifications (`_scheduleRetry`) ne commencent qu'à l'arrivée ; un nouveau placement
+  repart de la position courante ; une prise à la souris arrête l'animation. Les fenêtres
+  cachées, celles qui sortent du plein écran ou de la maximisation (mutter anime déjà) et
+  le cas `enable-animations = false` ne sont pas animés. `_saveLayout` compare l'ancienne et
+  la nouvelle disposition de l'espace affiché : chaque séparateur dont le ratio change est
+  accompagné d'une ligne de 20 px (`LINE_PX`), deux demi-largeurs en dégradé transparent →
+  couleur → transparent, couleur du `tile-preview` du thème. Elle glisse au même rythme que
+  les fenêtres, reste 400 ms puis s'efface en 300 ms.
 - **Une disposition par espace de travail** : `layouts` est un tableau indexé par le rang de
   l'espace (`[{connecteur: arbre}, …]`). L'ancien format (un seul objet) est copié sur chaque
   espace au premier lancement. Les dispositions suivent les espaces (`workspace-added`,

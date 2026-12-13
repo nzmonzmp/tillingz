@@ -46,6 +46,17 @@ const RESTORE_CHECKS_MS = [250, 600, 1200, 2500, 4000];
 // Une fenêtre qui reste plus grande que sa zone de plus que ça (en pixels),
 // après les réessais, a refusé la taille : c'est sa taille minimale.
 const REFUSE_TOLERANCE = 4;
+// Redimensionnements progressifs : durée (ms) et intervalle entre deux
+// étapes (ms). Le mouvement ralentit en arrivant (ease-out cubique).
+const ANIM_MS = 500;
+const ANIM_FRAME_MS = 16;
+// Ligne affichée sur un séparateur qui se déplace : largeur (px), temps
+// d'affichage après la fin du mouvement et durée du fondu (ms).
+const LINE_PX = 20;
+const LINE_HOLD_MS = 400;
+const LINE_FADE_MS = 300;
+// Couleur de la ligne si le thème ne donne pas celle de l'aperçu des zones.
+const LINE_FALLBACK_COLOR = [53, 132, 228];
 
 const DIRECTIONS = {
     left: {axis: 'x', sign: -1},
@@ -66,6 +77,14 @@ function sameRect(a, b, tol = 0) {
         Math.abs(a.width - b.width) <= tol &&
         Math.abs(a.height - b.height) <= tol;
 }
+
+// Rectangle à la fraction `k` du chemin de `a` vers `b`.
+function lerpRect(a, b, k) {
+    const at = key => Math.round(a[key] + (b[key] - a[key]) * k);
+    return {x: at('x'), y: at('y'), width: at('width'), height: at('height')};
+}
+
+const easeOutCubic = t => 1 - (1 - t) ** 3;
 
 function center(r) {
     return {x: r.x + r.width / 2, y: r.y + r.height / 2};
@@ -310,6 +329,7 @@ export default class TillingzExtension extends Extension {
         this._grab = null;
         this._grabbing = null; // fenêtre en cours de déplacement / redimensionnement
         this._pendingFrames = new Map(); // acteur → id du signal first-frame
+        this._lines = new Map(); // séparateur → {actor, timer} (voir _showLine)
         this._cancellable = new Gio.Cancellable();
         this._monitorManager = global.backend.get_monitor_manager();
 
@@ -362,6 +382,9 @@ export default class TillingzExtension extends Extension {
         this._tracked = null;
 
         this._stopPreview();
+        for (const key of [...this._lines?.keys() ?? []])
+            this._removeLine(key);
+        this._lines = null;
         if (this._dropIdle) {
             GLib.source_remove(this._dropIdle);
             this._dropIdle = 0;
@@ -603,7 +626,10 @@ export default class TillingzExtension extends Extension {
     // sa zone (voir _fitLayout) ; changed::layouts replace les fenêtres.
     // Renvoie faux si rien n'a changé (aucun signal émis).
     _saveLayout(mon, tree, ws = this._activeWs(), culprit = null) {
+        const before = this._layout(mon, ws);
         this._fitLayout(mon, tree, ws, culprit);
+        if (ws === this._activeWs())
+            this._showMovedSeparators(mon, ws, before, tree);
         const layouts = this._layouts();
         while (layouts.length <= ws)
             layouts.push({});
@@ -857,6 +883,114 @@ export default class TillingzExtension extends Extension {
         this._saveLayout(mon, newTree, ws);
     }
 
+    // ------------------------------------------------------------- lignes
+
+    // Une ligne en dégradé (LINE_PX de large, transparente sur les bords)
+    // accompagne chaque séparateur qui se déplace, au même rythme que les
+    // fenêtres, puis s'efface.
+    _showMovedSeparators(mon, ws, before, after) {
+        const wa = mon.workArea;
+        const walk = (a, b, path) => {
+            if (isLeaf(a) || isLeaf(b) || a.split !== b.split)
+                return;
+            if (a.ratio !== b.ratio) {
+                this._showLine(`${mon.connector}:${ws}:${path}`, b.split,
+                    this._separatorRect(b.split, a.ratio, nodeArea(before, path, wa)),
+                    this._separatorRect(b.split, b.ratio, nodeArea(after, path, wa)));
+            }
+            walk(a.a, b.a, `${path}a`);
+            walk(a.b, b.b, `${path}b`);
+        };
+        walk(before, after, '');
+    }
+
+    // Rectangle de la ligne d'un séparateur de sens `split`, au ratio
+    // `ratio`, dans la zone `area` du nœud.
+    _separatorRect(split, ratio, area) {
+        const half = LINE_PX / 2;
+        if (split === 'v') {
+            const x = area.x + Math.round(area.width * ratio);
+            return {x: x - half, y: area.y, width: LINE_PX, height: area.height};
+        }
+        const y = area.y + Math.round(area.height * ratio);
+        return {x: area.x, y: y - half, width: area.width, height: LINE_PX};
+    }
+
+    // Couleur de l'aperçu des zones du thème (tile-preview), opaque.
+    _lineColor() {
+        if (!this._lineRgb) {
+            this._lineRgb = LINE_FALLBACK_COLOR;
+            const probe = new St.Widget({style_class: 'tile-preview', visible: false});
+            Main.layoutManager.uiGroup.add_child(probe);
+            try {
+                const c = probe.get_theme_node().get_background_color();
+                if (c.alpha > 0)
+                    this._lineRgb = [c.red, c.green, c.blue];
+            } catch {}
+            probe.destroy();
+        }
+        return this._lineRgb;
+    }
+
+    _showLine(key, split, from, to) {
+        let line = this._lines.get(key);
+        if (!line) {
+            const [r, g, b] = this._lineColor();
+            const dir = split === 'v' ? 'horizontal' : 'vertical';
+            const half = (start, end) => new St.Widget({
+                x_expand: true,
+                y_expand: true,
+                style: `background-gradient-direction: ${dir};
+                    background-gradient-start: rgba(${r},${g},${b},${start});
+                    background-gradient-end: rgba(${r},${g},${b},${end});`,
+            });
+            const actor = new St.BoxLayout({vertical: split === 'h', reactive: false});
+            actor.add_child(half(0, 0.9));
+            actor.add_child(half(0.9, 0));
+            actor.set_position(from.x, from.y);
+            actor.set_size(from.width, from.height);
+            Main.layoutManager.uiGroup.add_child(actor);
+            line = {actor, timer: 0};
+            this._lines.set(key, line);
+        }
+        if (line.timer)
+            GLib.source_remove(line.timer);
+        const actor = line.actor;
+        actor.remove_all_transitions();
+        actor.opacity = 255;
+        actor.ease({
+            x: to.x,
+            y: to.y,
+            width: to.width,
+            height: to.height,
+            duration: ANIM_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+        line.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANIM_MS + LINE_HOLD_MS, () => {
+            line.timer = 0;
+            actor.ease({
+                opacity: 0,
+                duration: LINE_FADE_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => {
+                    if (this._lines?.get(key) === line)
+                        this._removeLine(key);
+                },
+            });
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _removeLine(key) {
+        const line = this._lines.get(key);
+        if (!line)
+            return;
+        if (line.timer)
+            GLib.source_remove(line.timer);
+        line.actor.destroy();
+        this._lines.delete(key);
+    }
+
     // ----------------------------------------------------------------- zones
 
     // Zones de l'écran : [{mon, path, raw, rect}], `rect` tenant compte de
@@ -972,6 +1106,7 @@ export default class TillingzExtension extends Extension {
             win.disconnect(id);
         if (entry.retry)
             GLib.source_remove(entry.retry);
+        this._stopAnim(entry);
         for (const id of entry.guards ?? [])
             GLib.source_remove(id);
         this._tracked.delete(win);
@@ -1008,14 +1143,64 @@ export default class TillingzExtension extends Extension {
             entry.settleUntil = GLib.get_monotonic_time() + SETTLE_US;
     }
 
+    // La fenêtre va à sa place progressivement (ANIM_MS) si elle est
+    // visible ; sinon, ou si elle sort du plein écran ou de la maximisation
+    // (mutter anime déjà ce changement), directement.
     _place(win, rect) {
         this._settle(win);
-        if (win.is_fullscreen())
+        const entry = this._tracked.get(win);
+        let animate = Boolean(entry) && St.Settings.get().enable_animations &&
+            !win.minimized && win.showing_on_its_workspace() &&
+            win.located_on_workspace(global.workspace_manager.get_active_workspace());
+        if (win.is_fullscreen()) {
             win.unmake_fullscreen();
-        if (win.get_maximized())
+            animate = false;
+        }
+        if (win.get_maximized()) {
             win.unmaximize(Meta.MaximizeFlags.BOTH);
+            animate = false;
+        }
+        const from = rectOf(win.get_frame_rect());
+        if (animate && !sameRect(from, rect)) {
+            this._animate(win, entry, from, rect);
+            return;
+        }
+        if (entry)
+            this._stopAnim(entry);
         win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
         this._scheduleRetry(win, rect, 0);
+    }
+
+    // Redimensionnement progressif : la fenêtre reçoit une taille
+    // intermédiaire toutes les ANIM_FRAME_MS ms. Les vérifications
+    // (_scheduleRetry) commencent une fois arrivée.
+    _animate(win, entry, from, to) {
+        this._stopAnim(entry);
+        if (entry.retry) {
+            GLib.source_remove(entry.retry);
+            entry.retry = 0;
+        }
+        const start = GLib.get_monotonic_time();
+        entry.anim = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANIM_FRAME_MS, () => {
+            if (this._tracked?.get(win) !== entry)
+                return GLib.SOURCE_REMOVE;
+            const t = Math.min(1, (GLib.get_monotonic_time() - start) / (ANIM_MS * 1000));
+            const r = t < 1 ? lerpRect(from, to, easeOutCubic(t)) : to;
+            this._settle(win);
+            win.move_resize_frame(true, r.x, r.y, r.width, r.height);
+            if (t < 1)
+                return GLib.SOURCE_CONTINUE;
+            entry.anim = 0;
+            this._scheduleRetry(win, to, 0);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _stopAnim(entry) {
+        if (entry?.anim) {
+            GLib.source_remove(entry.anim);
+            entry.anim = 0;
+        }
     }
 
     // Sous Wayland, certaines applications ignorent le premier
@@ -1379,7 +1564,7 @@ export default class TillingzExtension extends Extension {
     // Remet la fenêtre dans sa zone si l'application l'en a sortie.
     _enforce(win, entry) {
         const index = this._indexOf(entry.connector);
-        if (index < 0)
+        if (index < 0 || entry.anim)
             return;
         const mon = this._monitor(index);
         if (entry.zone === 'full') {
@@ -1525,6 +1710,8 @@ export default class TillingzExtension extends Extension {
 
     _onGrabBegin(win, op) {
         this._grabbing = win;
+        // L'utilisateur prend la main : le redimensionnement en cours s'arrête.
+        this._stopAnim(this._tracked?.get(win));
         if (this._isManageable(win) && this._isMoveOp(op))
             this._startPreview(win);
         const entry = this._isManageable(win) ? this._entry(win) : null;
