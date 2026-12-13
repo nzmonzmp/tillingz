@@ -90,6 +90,11 @@ continue de marcher si les écrans changent.
   dans la demi-zone la plus proche de l'écran voisin. Une fenêtre maximisée hors de
   tillingz (double-clic sur la barre de titre…) compte comme plein écran. Il s'agit
   d'une **maximisation** (`Meta.MaximizeFlags.BOTH`), pas du plein écran applicatif.
+- **Plein écran applicatif** (`is_fullscreen()` : jeu, vidéo, `F11`) : les flèches de
+  déplacement envoient la fenêtre sur l'écran voisin dans la direction
+  (`get_monitor_neighbor_index`, puis `move_to_monitor`), sans zone ni grille affichée ;
+  elle reste en plein écran et sort de la table de suivi. Cela vaut même pour une fenêtre
+  non gérable (taille fixe d'un jeu). Sans écran voisin, rien ne change.
 - **Bascule plein écran / position précédente** (`toggle-full`, **Super + J**) : une
   fenêtre rangée passe en plein écran puis revient dans sa zone ; une fenêtre libre passe
   en plein écran puis revient libre, à la place et à la taille qu'elle avait (rectangle
@@ -111,14 +116,38 @@ continue de marcher si les écrans changent.
   et l'état maximisé de sa session après la première image). Si toutes les places sont tenues, elle va à la dernière place utilisée
   par l'application ; une application jamais rangée reste où GNOME la met. Fermer une
   fenêtre ne fait rien oublier ; la déplacer à la souris hors de sa zone vide sa place.
-  Chaque application retient aussi sa **taille minimale** (`min: {width, height}`) : la
-  taille d'une fenêtre restée plus grande que sa zone après les réessais. La fenêtre la
-  retient aussi pour elle-même (`entry.min`, même sans mémoire). Une fenêtre qui accepte
-  une taille plus petite efface la valeur retenue pour cet axe.
+  Chaque application retient aussi sa **taille minimale** (`min: {width, height}`), mesurée
+  à l'ouverture (`_probeMinSize`) : à la première image d'une fenêtre dont l'application
+  n'a pas de largeur et de hauteur minimales retenues (rien n'est mesuré si la mémoire des
+  fenêtres est désactivée), son
+  contenu est caché (opacité 0 sur les enfants de l'acteur, l'animation d'ouverture de
+  GNOME agissant sur l'acteur lui-même), le focus rendu à la fenêtre d'avant, et on lui
+  demande 1 × 1 px. Le cadre est relu toutes les 40 ms ; la mesure conclut quand il a
+  changé et reste stable 4 relevés, au bout d'au moins 200 ms (environ 200 ms en pratique
+  pour GTK : Calculatrice 349 × 491, Éditeur de texte 376 × 100, mesurés dans le Shell sans
+  écran). Sans réponse au bout de 1,5 s, rien n'est retenu. La fenêtre reprend ensuite sa
+  taille et son état (maximisée, plein écran), réapparaît en fondu (150 ms), reçoit le
+  focus si elle l'avait et si l'utilisateur ne l'a pas donné ailleurs, puis va à sa place
+  (`_restore`). Un cadre final plus grand que celui de départ (application qui reprend
+  la taille de sa session pendant la mesure, comme Firefox) n'est pas retenu. La taille
+  reste aussi apprise au refus : la taille d'une fenêtre restée plus grande que sa zone
+  après les réessais. La fenêtre la retient pour elle-même (`entry.min`, même sans
+  mémoire). Toute taille prise par une fenêtre rangée hors maximisation et plein écran
+  (signal `size-changed`, `_observeSize`) est au moins sa taille minimale : la plus petite
+  vue est gardée (`entry.seen`), et une taille minimale retenue plus grande est effacée
+  pour cet axe, dans la fenêtre comme dans la mémoire de l'application ; elle est
+  remesurée à la prochaine ouverture. La taille apprise au refus ne dépasse jamais
+  `entry.seen` : une fenêtre qui a ignoré les demandes (Firefox qui reprend sa taille
+  après une démaximisation) au lieu de les refuser ne s'interdit pas une zone où elle a
+  tenu. Ce refus démenti replace la fenêtre une fois ; s'il se répète, il est tenu pour
+  réel (la fenêtre a grandi, police d'un terminal agrandie) et `entry.seen` est oublié.
 - **Zone trop petite** : toute disposition enregistrée passe d'abord par `_fitLayout`
   (appelé par `_saveLayout`). La taille minimale de chaque zone est la plus grande taille
-  minimale connue de ses fenêtres sur cet espace de travail (réduites comprises), plus deux
-  fois l'espace entre fenêtres, et au moins 100 px. `fitTree` parcourt l'arbre de la
+  minimale connue de ses fenêtres sur cet espace de travail (réduites comprises), plus
+  l'espace que la zone retire réellement à ses fenêtres (`insetRect` : l'espace entier
+  contre un bord de la zone de travail, la moitié contre un séparateur), et au moins
+  100 px. Ce retrait ne dépend que de la place de la zone dans l'arbre : une fenêtre à sa
+  taille minimale tient exactement dans la zone qui la contenait, et peut y revenir. `fitTree` parcourt l'arbre de la
   racine vers les zones : chaque séparateur reste où il est s'il laisse à chaque côté sa
   taille minimale (somme des besoins dans le sens du séparateur, maximum dans l'autre),
   sinon il se déplace juste assez. Toutes les zones de l'écran peuvent donc bouger, pas
@@ -248,7 +277,9 @@ terminal capable de descendre bien plus bas.
   s'affiche, une ligne de 20 px (`LINE_PX`) sur chaque séparateur de l'écran, deux
   demi-largeurs en dégradé transparent → couleur → transparent, dans le violet d'accent de
   GNOME (`LINE_COLOR`, #9141ac). Les lignes qui bougent glissent au même rythme que les fenêtres ; toutes restent
-  400 ms puis s'effacent en 300 ms.
+  400 ms puis s'effacent en 300 ms. Aucune ligne n'est affichée (séparateur déplacé, grille
+  tenue) si la fenêtre du dessus de l'écran est maximisée ou en plein écran
+  (`_screenCovered`) ; la grille tenue s'efface dès qu'une fenêtre prend tout l'écran.
 - **Redimensionnement à la souris en direct** : pendant la prise (`grab-op-begin` sans
   déplacement), `_updateLiveResize` relit le cadre de la fenêtre toutes les 16 ms, déplace
   les séparateurs de ses bords dans une copie de la disposition (`_dragSeparators`, partagé

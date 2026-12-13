@@ -146,6 +146,9 @@ Tous les raccourcis se changent dans les préférences.
   dans la zone d'avant si toutes en sont.
 - Une fenêtre maximisée autrement (double-clic sur la barre de titre…) compte comme plein
   écran.
+- Une fenêtre en **plein écran applicatif** (un jeu, une vidéo, `F11`) ne passe pas par
+  la grille : chaque direction l'envoie sur l'écran voisin, où elle reste en plein écran.
+  Cela vaut aussi pour les jeux dont la fenêtre n'est pas redimensionnable.
 - `Super + J` passe la fenêtre en plein écran, puis la ramène à sa position précédente :
   dans sa zone si elle était rangée, à sa place et à sa taille d'avant si elle était libre.
 
@@ -163,7 +166,9 @@ s'affiche : une ligne lumineuse de 20 px, en dégradé, sur chaque séparateur ;
 bougent suivent les fenêtres, puis toutes s'effacent. Elles sont violettes. Après un
 raccourci de tillingz, ou une fenêtre lâchée à la souris avec `Super`, la grille de l'écran
 de la fenêtre active reste affichée tant que `Super` est enfoncé : on voit les zones
-changer au fil des raccourcis, et la grille s'efface quand on relâche `Super`. `Super+Y`
+changer au fil des raccourcis, et la grille s'efface quand on relâche `Super`. Quand la
+fenêtre du dessus prend tout l'écran (maximisée ou en plein écran), la grille n'est pas
+affichée. `Super+Y`
 affiche la grille sans rien changer : par exemple, `Super+Y` puis, sans lâcher `Super`,
 `Maj+P` pour voir quel séparateur on va retirer. Les
 fenêtres cachées (autre espace de travail, réduites) sont placées directement, et rien
@@ -226,12 +231,18 @@ reste sur cet espace : tillingz ne l'envoie pas sur un autre.
 Une application jamais rangée garde le placement de GNOME. Fermer une fenêtre ne fait rien
 oublier. La sortir de sa zone à la souris, ou la maximiser autrement, libère sa place.
 
-Chaque application retient aussi sa **taille minimale**, apprise la première fois qu'une
-de ses fenêtres refuse d'être plus petite que sa zone. Le séparateur, au clavier comme à la
+Chaque application retient aussi sa **taille minimale**. Quand une fenêtre s'ouvre et que
+tillingz ne la connaît pas encore, il la mesure (si la mémoire des fenêtres est activée) avant de montrer la fenêtre et de lui donner
+le focus : la fenêtre reste invisible le temps de la mesure (environ 0,2 s, au plus 1,5 s
+pour une application lente), puis apparaît à sa place. La taille est aussi apprise quand
+une fenêtre refuse d'être plus petite que sa zone. Le séparateur, au clavier comme à la
 souris, ne rend alors plus ses fenêtres visibles plus petites que cette taille (voir
 Fenêtre trop grande pour sa zone). Si une
-fenêtre accepte plus tard une taille plus petite (police du terminal réduite…), la valeur
-retenue est effacée et réapprise au besoin.
+fenêtre accepte plus tard une taille plus petite (police du terminal réduite…), ou prend
+une taille plus petite d'elle-même, la valeur retenue est effacée et réapprise au besoin.
+Une fenêtre qui a déjà tenu dans une zone peut toujours y revenir : une application qui
+ignore un moment les demandes de taille (Firefox qui reprend sa taille après avoir été
+maximisé) n'est pas prise pour une application qui refuse.
 
 tillingz retient l'application, la zone et la taille minimale, jamais le titre ni le
 contenu des fenêtres.

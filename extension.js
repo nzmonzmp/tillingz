@@ -44,6 +44,15 @@ const RESTORE_CHECKS_MS = [250, 600, 1200, 2500, 4000];
 // Une fenêtre qui reste plus grande que sa zone de plus que ça (en pixels),
 // après les réessais, a refusé la taille : c'est sa taille minimale.
 const REFUSE_TOLERANCE = 4;
+// Mesure de la taille minimale d'une fenêtre qui s'ouvre (_probeMinSize) :
+// intervalle (ms) entre deux relevés du cadre, nombre de relevés identiques
+// qui concluent, durée minimale et durée maximale (ms) de la mesure.
+const PROBE_POLL_MS = 40;
+const PROBE_STABLE = 4;
+const PROBE_MIN_MS = 200;
+const PROBE_MAX_MS = 1500;
+// Fondu d'apparition (ms) de la fenêtre après la mesure.
+const PROBE_FADE_MS = 150;
 // Redimensionnements progressifs : durée (ms) et intervalle entre deux
 // étapes (ms). Le mouvement ralentit en arrivant (ease-out cubique).
 const ANIM_MS = 500;
@@ -61,6 +70,14 @@ const DIRECTIONS = {
     right: {axis: 'x', sign: 1},
     up: {axis: 'y', sign: -1},
     down: {axis: 'y', sign: 1},
+};
+
+// Direction → voisin d'un écran (get_monitor_neighbor_index).
+const MONITOR_DIRECTIONS = {
+    left: Meta.DisplayDirection.LEFT,
+    right: Meta.DisplayDirection.RIGHT,
+    up: Meta.DisplayDirection.UP,
+    down: Meta.DisplayDirection.DOWN,
 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -327,6 +344,8 @@ export default class TillingzExtension extends Extension {
         this._grab = null;
         this._grabbing = null; // fenêtre en cours de déplacement / redimensionnement
         this._pendingFrames = new Map(); // acteur → id du signal first-frame
+        this._probes = new Map(); // fenêtre en cours de mesure → état (_probeMinSize)
+        this._probed = new WeakMap(); // fenêtre → taille minimale mesurée
         this._lines = new Map(); // séparateur → {actor, timer} (voir _showLine)
         this._cancellable = new Gio.Cancellable();
         this._monitorManager = global.backend.get_monitor_manager();
@@ -374,6 +393,11 @@ export default class TillingzExtension extends Extension {
                 actor.disconnect(id);
         }
         this._pendingFrames = null;
+
+        for (const win of [...this._probes.keys()])
+            this._endProbe(win, 'stop');
+        this._probes = null;
+        this._probed = null;
 
         for (const win of [...this._tracked.keys()])
             this._untrack(win);
@@ -452,8 +476,9 @@ export default class TillingzExtension extends Extension {
         for (const [name, handler] of Object.entries(actions)) {
             Main.wm.addKeybinding(name, this._settings,
                 Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => {
-                    handler();
-                    this._holdGrid();
+                    // false : action faite hors de la grille, qu'on n'affiche pas.
+                    if (handler() !== false)
+                        this._holdGrid();
                 });
             this._keys.push(name);
         }
@@ -695,19 +720,32 @@ export default class TillingzExtension extends Extension {
     }
 
     // Taille minimale de chaque zone de `tree` (espace `ws`) : la plus grande
-    // taille minimale connue de ses fenêtres, plus l'espace entre les
-    // fenêtres. `extra` ({path, min}) compte une fenêtre de plus, `skip` une
-    // de moins.
+    // taille minimale connue de ses fenêtres, plus l'espace que insetRect
+    // retire à cette zone (`gap` contre un bord de la zone de travail, la
+    // moitié contre un séparateur). Ce retrait ne dépend que de la place de
+    // la zone dans l'arbre, pas des ratios : une fenêtre à sa taille
+    // minimale tient donc exactement dans la zone qui la contenait.
+    // `extra` ({path, min}) compte une fenêtre de plus, `skip` une de moins.
     _zoneMins(mon, tree, ws, extra = null, skip = null) {
-        const gap = 2 * this._settings.get_int('gap');
+        const gap = this._settings.get_int('gap');
+        const wa = mon.workArea;
         const m = this._memory();
-        const mins = new Map(treeLeaves(tree, mon.workArea).map(l =>
-            [l.path, {width: ZONE_FLOOR_PX, height: ZONE_FLOOR_PX}]));
+        const mins = new Map();
+        const insets = new Map();
+        for (const {path, raw} of treeLeaves(tree, wa)) {
+            mins.set(path, {width: ZONE_FLOOR_PX, height: ZONE_FLOOR_PX});
+            insets.set(path, {
+                width: (raw.x === wa.x ? gap : Math.ceil(gap / 2)) +
+                    (raw.x + raw.width === wa.x + wa.width ? gap : Math.floor(gap / 2)),
+                height: (raw.y === wa.y ? gap : Math.ceil(gap / 2)) +
+                    (raw.y + raw.height === wa.y + wa.height ? gap : Math.floor(gap / 2)),
+            });
+        }
         const add = (path, min) => {
             const z = mins.get(path);
             for (const size of ['width', 'height']) {
                 if (min[size])
-                    z[size] = Math.max(z[size], min[size] + gap);
+                    z[size] = Math.max(z[size], min[size] + insets.get(path)[size]);
             }
         };
         for (const [win, entry] of this._windowsOn(mon, ws)) {
@@ -902,7 +940,7 @@ export default class TillingzExtension extends Extension {
     _showMovedSeparators(mon, ws, before, after) {
         const moved = (a, b) => !isLeaf(a) && !isLeaf(b) && a.split === b.split &&
             (a.ratio !== b.ratio || moved(a.a, b.a) || moved(a.b, b.b));
-        if (!moved(before, after))
+        if (!moved(before, after) || this._screenCovered(mon, ws))
             return;
         const wa = mon.workArea;
         // `a` : le nœud de même chemin avant le changement, si la structure
@@ -1011,6 +1049,21 @@ export default class TillingzExtension extends Extension {
         }
     }
 
+    // Vrai si la fenêtre du dessus de l'écran `mon` sur l'espace `ws` prend
+    // tout l'écran (maximisée ou en plein écran) : la grille, cachée
+    // derrière elle, n'est pas affichée.
+    _screenCovered(mon, ws) {
+        const space = global.workspace_manager.get_workspace_by_index(ws);
+        if (!space)
+            return false;
+        const wins = global.display.sort_windows_by_stacking(space.list_windows())
+            .filter(w => w.get_monitor() === mon.index && !w.minimized &&
+                w.showing_on_its_workspace() &&
+                w.get_window_type() === Meta.WindowType.NORMAL);
+        const top = wins.at(-1);
+        return !!top && (this._isMaximized(top) || top.is_fullscreen());
+    }
+
     // Toute la grille de `tree`, lignes à leur place et sans effacement.
     _showGridLive(mon, ws, tree) {
         const walk = (node, path) => {
@@ -1094,7 +1147,8 @@ export default class TillingzExtension extends Extension {
         const ws = this._activeWs();
         const tree = this._layout(mon, ws);
         const wa = mon.workArea;
-        const sig = JSON.stringify([mon.connector, ws, wa, tree]);
+        const covered = this._screenCovered(mon, ws);
+        const sig = JSON.stringify([mon.connector, ws, wa, tree, covered]);
         if (sig === this._holdSig)
             return;
         this._holdSig = sig;
@@ -1108,7 +1162,8 @@ export default class TillingzExtension extends Extension {
             walk(node.a, `${path}a`);
             walk(node.b, `${path}b`);
         };
-        walk(tree, '');
+        if (!covered)
+            walk(tree, '');
         // Séparateurs disparus, autre écran ou autre espace : effacés.
         for (const [key, line] of this._lines) {
             if (line.live && !wanted.has(key)) {
@@ -1204,12 +1259,18 @@ export default class TillingzExtension extends Extension {
         let entry = this._tracked.get(win);
         if (!entry) {
             entry = {signals: [], retry: 0, settleUntil: 0, app: this._appKey(win)};
+            const probed = this._probed?.get(win);
+            if (probed)
+                entry.min = {...probed};
             entry.signals.push(win.connect('unmanaged', () => this._untrack(win)));
             entry.signals.push(win.connect('position-changed',
                 () => this._onPositionChanged(win)));
             entry.signals.push(win.connect('workspace-changed',
                 () => this._onWorkspaceChanged(win)));
+            entry.signals.push(win.connect('size-changed',
+                () => this._observeSize(win)));
             this._tracked.set(win, entry);
+            this._observeSize(win);
         }
         entry.connector = connector;
         entry.zone = zone;
@@ -1351,6 +1412,7 @@ export default class TillingzExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             const frame = rectOf(win.get_frame_rect());
             if (sameRect(frame, rect)) {
+                entry.spurious = 0;
                 this._learnMinSize(entry, rect, frame);
                 return GLib.SOURCE_REMOVE;
             }
@@ -1364,9 +1426,8 @@ export default class TillingzExtension extends Extension {
                 // Taille stable mais différente de la zone : l'application
                 // refuse (taille minimale, ou pas de redimensionnement des
                 // terminaux).
-                if (!win.minimized)
-                    this._learnMinSize(entry, rect, frame);
-                this._onRefused(win, entry, rect, frame);
+                const spurious = !win.minimized && this._learnMinSize(entry, rect, frame);
+                this._onRefused(win, entry, rect, frame, spurious);
             } else {
                 // Encore en mouvement : une dernière demande, sans suivi.
                 this._settle(win);
@@ -1378,8 +1439,10 @@ export default class TillingzExtension extends Extension {
 
     // La fenêtre est restée plus grande que sa zone : l'application refuse
     // d'être plus petite. Sa taille est retenue (entry.min, _learnMinSize)
-    // et les zones de l'écran se réagencent pour qu'elle tienne.
-    _onRefused(win, entry, rect, frame) {
+    // et les zones de l'écran se réagencent pour qu'elle tienne. Si le refus
+    // n'en était pas un (`spurious` : la fenêtre a déjà été vue plus petite,
+    // elle a seulement ignoré les demandes), on la replace une fois.
+    _onRefused(win, entry, rect, frame, spurious = false) {
         if (entry.zone === 'full' || win.minimized)
             return;
         if (frame.width - rect.width <= REFUSE_TOLERANCE &&
@@ -1390,42 +1453,86 @@ export default class TillingzExtension extends Extension {
             return;
         const mon = this._monitor(index);
         const ws = this._wsOf(win);
-        this._saveLayout(mon, this._layout(mon, ws), ws, win);
+        // Refus répété après la nouvelle demande : il est réel (la fenêtre
+        // a grandi depuis, police d'un terminal agrandie…), la taille vue
+        // plus petite ne compte plus.
+        if (spurious && entry.spurious) {
+            entry.seen = null;
+            entry.spurious = 0;
+            this._learnMinSize(entry, rect, frame);
+            spurious = false;
+        }
+        if (this._saveLayout(mon, this._layout(mon, ws), ws, win) || !spurious)
+            return;
+        entry.spurious = 1;
+        this._place(win, this._zoneRect(mon, entry.zone, ws));
+    }
+
+    // Toute taille prise par une fenêtre hors maximisation et plein écran
+    // est au moins sa taille minimale : la plus petite vue est retenue
+    // (entry.seen), et une taille minimale retenue plus grande est effacée
+    // (_learnMinSize). Une fenêtre peut donc toujours revenir dans une zone
+    // où elle a tenu.
+    _observeSize(win) {
+        const entry = this._tracked?.get(win);
+        if (!entry || this._probes?.has(win) || win.minimized ||
+            win.get_maximized() || win.is_fullscreen())
+            return;
+        const frame = rectOf(win.get_frame_rect());
+        if (frame.width <= 1 || frame.height <= 1)
+            return;
+        entry.seen ??= {};
+        for (const size of ['width', 'height'])
+            entry.seen[size] = Math.min(entry.seen[size] ?? Infinity, frame[size]);
+        const min = this._minSize(entry);
+        if (['width', 'height'].some(size => min[size] > frame[size]))
+            this._learnMinSize(entry, frame, frame);
     }
 
     // Taille minimale de l'application, retenue dans sa mémoire : la taille
     // d'une fenêtre restée plus grande que sa zone. Une fenêtre qui accepte
     // une taille plus petite que celle retenue l'efface (l'application a pu
-    // changer, la police d'un terminal par exemple).
+    // changer, la police d'un terminal par exemple). La taille retenue au
+    // refus ne dépasse jamais la plus petite où la fenêtre a été vue
+    // (entry.seen) : une application qui ignore les demandes (Firefox qui
+    // reprend la taille de sa session) ne s'interdit pas sa zone. Renvoie
+    // vrai si le refus est ainsi démenti sur un axe.
     _learnMinSize(entry, rect, frame) {
         entry.min ??= {};
+        let spurious = false;
+        const learned = {};
         for (const size of ['width', 'height']) {
-            if (frame[size] - rect[size] > REFUSE_TOLERANCE)
-                entry.min[size] = frame[size];
-            else if (entry.min[size] > frame[size])
+            if (frame[size] - rect[size] > REFUSE_TOLERANCE) {
+                const seen = entry.seen?.[size] ?? Infinity;
+                spurious ||= seen < frame[size] - REFUSE_TOLERANCE;
+                learned[size] = Math.min(frame[size], seen);
+                entry.min[size] = learned[size];
+            } else if (entry.min[size] > frame[size]) {
                 delete entry.min[size];
+            }
         }
         if (!entry.app || !this._settings.get_boolean('remember-windows'))
-            return;
+            return spurious;
         const m = this._memory();
         const mem = this._appMemory(m, entry.app);
         let changed = false;
         for (const size of ['width', 'height']) {
-            if (frame[size] - rect[size] > REFUSE_TOLERANCE) {
-                changed ||= mem.min[size] !== frame[size];
-                mem.min[size] = frame[size];
+            if (learned[size]) {
+                changed ||= mem.min[size] !== learned[size];
+                mem.min[size] = learned[size];
             } else if (mem.min[size] > frame[size]) {
                 delete mem.min[size];
                 changed = true;
             }
         }
         if (!changed)
-            return;
+            return spurious;
         if (mem.slots.length === 0 && Object.keys(mem.min).length === 0)
             delete m[entry.app];
         else
             m[entry.app] = this._packMemory(mem);
         this._saveMemory(m);
+        return spurious;
     }
 
     _maximizeOn(win, mon) {
@@ -1638,11 +1745,140 @@ export default class TillingzExtension extends Extension {
         const ids = [
             actor.connect('first-frame', () => {
                 done();
-                this._restore(win);
+                if (!this._probeMinSize(win))
+                    this._restore(win);
             }),
             actor.connect('destroy', done),
         ];
         this._pendingFrames.set(actor, ids);
+    }
+
+    // ------------------------------------------------ taille minimale mesurée
+
+    // Une fenêtre qui s'ouvre, dont l'application n'a pas de taille minimale
+    // connue (largeur et hauteur), est mesurée, si la mémoire des fenêtres
+    // est activée. Elle est mesurée avant d'être montrée : son
+    // contenu est caché, le focus rendu à la fenêtre d'avant, et on lui
+    // demande une taille de 1 × 1 px. L'application (ou mutter, d'après les
+    // indications de taille) s'arrête à sa taille minimale : c'est elle,
+    // une fois le cadre stable. La fenêtre reprend ensuite sa taille et son
+    // état, réapparaît, reçoit le focus et va à sa place (_restore).
+    // Renvoie faux si la fenêtre n'est pas mesurée.
+    _probeMinSize(win) {
+        if (!this._probes || this._probes.has(win) || !this._isManageable(win))
+            return false;
+        // Sans mémoire des fenêtres, rien n'est mesuré.
+        if (!this._settings.get_boolean('remember-windows'))
+            return false;
+        const key = this._appKey(win);
+        if (!key)
+            return false;
+        const min = this._appMemory(this._memory(), key).min;
+        if (min.width && min.height)
+            return false;
+        const actor = win.get_compositor_private();
+        if (!actor)
+            return false;
+        const time = global.get_current_time();
+        const probe = {
+            key,
+            maximized: this._isMaximized(win),
+            fullscreen: win.is_fullscreen(),
+            focused: global.display.focus_window === win,
+            prevFocus: null,
+            contents: actor.get_children().map(c => [c, c.opacity]),
+            start: GLib.get_monotonic_time(),
+            last: null,
+            stable: 0,
+            timer: 0,
+            unmanaged: win.connect('unmanaged', () => this._endProbe(win, 'gone')),
+        };
+        for (const [child] of probe.contents)
+            child.opacity = 0;
+        if (probe.fullscreen)
+            win.unmake_fullscreen();
+        if (win.get_maximized())
+            win.unmaximize(Meta.MaximizeFlags.BOTH);
+        probe.orig = rectOf(win.get_frame_rect());
+        if (probe.focused) {
+            probe.prevFocus = global.display.get_tab_list(Meta.TabList.NORMAL, null)
+                .find(w => w !== win && !w.minimized) ?? null;
+            probe.prevFocus?.focus(time);
+        }
+        this._probes.set(win, probe);
+        win.move_resize_frame(true, probe.orig.x, probe.orig.y, 1, 1);
+        probe.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PROBE_POLL_MS, () => {
+            // Contenu ajouté depuis (nouvelle surface) : caché aussi.
+            for (const child of actor.get_children()) {
+                if (!probe.contents.some(([c]) => c === child)) {
+                    probe.contents.push([child, child.opacity]);
+                    child.opacity = 0;
+                }
+            }
+            const frame = rectOf(win.get_frame_rect());
+            probe.stable = probe.last && sameRect(frame, probe.last) ? probe.stable + 1 : 0;
+            probe.last = frame;
+            const elapsed = (GLib.get_monotonic_time() - probe.start) / 1000;
+            // Cadre inchangé depuis le début : l'application n'a pas encore
+            // répondu, on attend (jusqu'à PROBE_MAX_MS, sans conclure).
+            const answered = !sameRect(frame, probe.orig);
+            if (elapsed < PROBE_MAX_MS &&
+                (elapsed < PROBE_MIN_MS || probe.stable < PROBE_STABLE || !answered))
+                return GLib.SOURCE_CONTINUE;
+            probe.timer = 0;
+            // Une taille minimale ne dépasse pas la taille de départ : un
+            // cadre plus grand (application qui reprend la taille de sa
+            // session pendant la mesure, comme Firefox) n'est pas retenu.
+            const shrunk = frame.width <= probe.orig.width && frame.height <= probe.orig.height;
+            this._endProbe(win,
+                answered && shrunk && probe.stable >= PROBE_STABLE ? frame : null);
+            return GLib.SOURCE_REMOVE;
+        });
+        return true;
+    }
+
+    // Fin de la mesure. `result` : le cadre stable (taille minimale), null
+    // si la mesure n'a pas abouti, 'gone' si la fenêtre a disparu, 'stop' si
+    // l'extension s'arrête (la fenêtre reprend sa taille sans être rangée).
+    _endProbe(win, result) {
+        const probe = this._probes?.get(win);
+        if (!probe)
+            return;
+        this._probes.delete(win);
+        if (probe.timer)
+            GLib.source_remove(probe.timer);
+        win.disconnect(probe.unmanaged);
+        if (result === 'gone')
+            return;
+        for (const [child, opacity] of probe.contents) {
+            if (result === 'stop')
+                child.opacity = opacity;
+            else
+                child.ease({opacity, duration: PROBE_FADE_MS,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        }
+        if (result && result !== 'stop') {
+            const min = {width: result.width, height: result.height};
+            this._probed.set(win, min);
+            const m = this._memory();
+            const mem = this._appMemory(m, probe.key);
+            mem.min = min;
+            m[probe.key] = this._packMemory(mem);
+            this._saveMemory(m);
+        }
+        const o = probe.orig;
+        win.move_resize_frame(true, o.x, o.y, o.width, o.height);
+        if (probe.maximized)
+            win.maximize(Meta.MaximizeFlags.BOTH);
+        if (probe.fullscreen)
+            win.make_fullscreen();
+        // Le focus revient à la fenêtre, sauf si l'utilisateur l'a donné
+        // ailleurs pendant la mesure.
+        const focus = global.display.focus_window;
+        if (probe.focused && (!focus || focus === probe.prevFocus || focus === win))
+            win.activate(global.get_current_time());
+        if (result !== 'stop')
+            this._restore(win);
     }
 
     _restore(win) {
@@ -1746,6 +1982,12 @@ export default class TillingzExtension extends Extension {
     // - une fenêtre libre va dans la zone de son écran qui est de ce côté, ou
     //   en plein écran pour ↑ ↓ si toutes les zones en sont.
     _moveFocused(dir) {
+        const fullscreen = global.display.focus_window;
+        if (fullscreen?.is_fullscreen() &&
+            fullscreen.get_window_type() === Meta.WindowType.NORMAL) {
+            this._moveFullscreen(fullscreen, dir);
+            return false;
+        }
         const win = this._focused();
         if (!win)
             return;
@@ -1808,6 +2050,20 @@ export default class TillingzExtension extends Extension {
         const target = nearestInDirection(src, others, dir, ref, tol);
         if (target)
             this._placeZone(win, target.mon, target.path);
+    }
+
+    // Une fenêtre en plein écran (un jeu, une vidéo) ne passe pas par la
+    // grille : elle change d'écran, vers l'écran voisin dans la direction,
+    // et reste en plein écran. Sans écran voisin, rien ne change. Elle n'est
+    // pas toujours gérable (_isManageable) : un jeu a souvent une taille fixe.
+    _moveFullscreen(win, dir) {
+        const target = global.display.get_monitor_neighbor_index(
+            win.get_monitor(), MONITOR_DIRECTIONS[dir]);
+        if (target < 0)
+            return;
+        if (this._tracked.has(win))
+            this._untrack(win);
+        win.move_to_monitor(target);
     }
 
     // Bascule plein écran / position précédente :
