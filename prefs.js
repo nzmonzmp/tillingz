@@ -98,23 +98,6 @@ export default class TillingzPreferences extends ExtensionPreferences {
         settings.bind('gap', gap, 'value', Gio.SettingsBindFlags.DEFAULT);
         layout.add(gap);
 
-        // Limites du séparateur, affichées en pour cent.
-        for (const [cut, title] of [
-            ['vertical', 'Limite du séparateur gauche / droite'],
-            ['horizontal', 'Limite du séparateur haut / bas'],
-        ]) {
-            const key = `ratio-limit-${cut}`;
-            const row = new Adw.SpinRow({
-                title,
-                subtitle: 'Taille minimale de chaque zone, en % de l\'écran',
-                adjustment: new Gtk.Adjustment({lower: 5, upper: 45, step_increment: 1}),
-            });
-            row.value = Math.round(settings.get_double(key) * 100);
-            row.connect('notify::value', () =>
-                settings.set_double(key, row.value / 100));
-            layout.add(row);
-        }
-
         // Coupure de chaque écran
         const cuts = new Adw.PreferencesGroup({
             title: 'Coupure des écrans',
@@ -195,13 +178,13 @@ export default class TillingzPreferences extends ExtensionPreferences {
         // Dispositions mémorisées
         const layoutsGroup = new Adw.PreferencesGroup({
             title: 'Dispositions mémorisées',
-            description: 'Zones et séparateurs de chaque écran.',
+            description: 'Zones et séparateurs de chaque écran, sur chaque espace de travail.',
         });
         page.add(layoutsGroup);
         const resetAll = new Gtk.Button({label: 'Tout réinitialiser', valign: Gtk.Align.CENTER});
         resetAll.connect('clicked', () => {
             settings.set_value('ratios', new GLib.Variant('a{sd}', {}));
-            settings.set_string('layouts', '{}');
+            settings.set_string('layouts', '[]');
         });
         layoutsGroup.set_header_suffix(resetAll);
 
@@ -222,19 +205,31 @@ export default class TillingzPreferences extends ExtensionPreferences {
             walk(tree, 0);
             return `${zones} zone${zones > 1 ? 's' : ''}${ratios.length ? `, coupure ${ratios[0]}` : ''}`;
         };
+        // Une disposition par espace de travail ; l'ancien format (un seul
+        // objet connecteur → arbre) vaut pour tous les espaces.
+        const readLayouts = () => {
+            try {
+                const l = JSON.parse(settings.get_string('layouts'));
+                if (Array.isArray(l))
+                    return l.map(v => v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+                if (l && typeof l === 'object')
+                    return [l];
+            } catch {}
+            return [];
+        };
         const fillLayouts = () => {
             for (const row of layoutRows.splice(0))
                 layoutsGroup.remove(row);
-            let layouts = {};
-            try {
-                layouts = JSON.parse(settings.get_string('layouts')) ?? {};
-            } catch {}
-            const entries = Object.entries(layouts);
+            const entries = [];
+            readLayouts().forEach((l, ws) => {
+                for (const [connector, tree] of Object.entries(l))
+                    entries.push({ws, connector, tree});
+            });
             if (entries.length === 0)
-                entries.push(['Disposition par défaut sur tous les écrans', null]);
-            for (const [connector, tree] of entries) {
+                entries.push({title: 'Disposition par défaut partout', tree: null});
+            for (const {ws, connector, tree, title} of entries) {
                 const row = new Adw.ActionRow({
-                    title: connector,
+                    title: title ?? `Espace ${ws + 1} · ${connector}`,
                     subtitle: tree === null ? '' : describe(tree),
                 });
                 if (tree !== null) {
@@ -245,12 +240,10 @@ export default class TillingzPreferences extends ExtensionPreferences {
                         css_classes: ['flat'],
                     });
                     reset.connect('clicked', () => {
-                        const current = JSON.parse(settings.get_string('layouts'));
-                        delete current[connector];
+                        const current = readLayouts();
+                        if (current[ws])
+                            delete current[ws][connector];
                         settings.set_string('layouts', JSON.stringify(current));
-                        const ratios = settings.get_value('ratios').deep_unpack();
-                        delete ratios[connector];
-                        settings.set_value('ratios', new GLib.Variant('a{sd}', ratios));
                     });
                     row.add_suffix(reset);
                 }

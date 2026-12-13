@@ -147,14 +147,29 @@ Tous les raccourcis se changent dans les préférences.
 
 **Séparateur** : `Super+Maj+K` / `M` déplacent le séparateur vertical le plus proche de la
 zone de la fenêtre active, `Super+Maj+O` / `L` le séparateur horizontal le plus proche. S'il
-n'y en a pas dans ce sens, rien ne se passe. Les fenêtres des zones concernées, sur tous les
-espaces de travail, se redimensionnent ensemble. Chaque séparateur partage sa place entre
-25 % et 75 % par défaut ; cette limite se règle dans les préférences, séparément pour les
-séparateurs verticaux et horizontaux. `Super+U` uniformise les zones de l'écran : les
+n'y en a pas dans ce sens, rien ne se passe. Les fenêtres des zones concernées se
+redimensionnent ensemble. Le séparateur n'a pas de limite fixe : il s'arrête quand une
+fenêtre atteindrait sa taille minimale. `Super+U` uniformise les zones de l'écran : les
 zones côte à côte prennent la même largeur, celles empilées la même hauteur (par exemple
 trois colonnes à un tiers chacune).
-Le séparateur s'arrête plus tôt si une fenêtre visible refuse d'être plus petite (taille
-minimale imposée par l'application) : il recule jusqu'à la taille qu'elle accepte.
+
+**Espaces de travail** : chaque espace de travail a sa propre disposition, sur chaque écran.
+Séparateurs, coupures et uniformisation ne changent que l'espace affiché. Un nouvel espace
+reprend la disposition de celui où l'on est. Une fenêtre envoyée sur un autre espace y
+prend la même zone, ou la plus proche si cette zone n'y existe pas. Une fenêtre présente
+sur tous les espaces suit la disposition de l'espace affiché.
+
+**Fenêtre trop grande pour sa zone** : si une application refuse d'être aussi petite que
+sa zone (taille minimale qu'elle impose), toutes les zones de l'écran, sur cet espace de
+travail, se réagencent pour que chacune de ses fenêtres tienne dans la sienne, en bougeant les séparateurs le moins
+possible. Si l'écran n'y suffit pas, une fenêtre part sur un autre écran, dans une zone où
+elle tient (vide de préférence) : de préférence celle qui vient d'arriver, sinon la plus
+grande. Sans place nulle part, elle reste et déborde de sa zone. Cela vaut quelle que soit
+la façon dont la zone est devenue trop petite : séparateur déplacé, fenêtre rangée au
+clavier ou à la souris, rouverte par la mémoire, zone coupée en deux, fenêtre envoyée sur
+un autre espace de travail. La taille minimale est retenue (voir Mémoire des fenêtres) : la fois suivante,
+le séparateur s'arrête directement à la bonne place, et une fenêtre rangée dans une zone
+trop petite l'agrandit avant même d'y être posée.
 
 **Focus** : il passe à la fenêtre visible la plus proche dans la direction demandée, tous
 écrans confondus. À égalité, la plus récemment utilisée gagne.
@@ -186,10 +201,21 @@ de ses fenêtres s'ouvre, y compris après une reconnexion, elle reprend une de 
   l'ordre où l'application les rouvre ;
 - si toutes sont occupées, la dernière zone utilisée par l'application.
 
+Les zones de l'espace de travail où la fenêtre s'ouvre passent avant les autres. La fenêtre
+reste sur cet espace : tillingz ne l'envoie pas sur un autre.
+
 Une application jamais rangée garde le placement de GNOME. Fermer une fenêtre ne fait rien
 oublier. La sortir de sa zone à la souris, ou la maximiser autrement, libère sa place.
 
-tillingz retient l'application et la zone, jamais le titre ni le contenu des fenêtres.
+Chaque application retient aussi sa **taille minimale**, apprise la première fois qu'une
+de ses fenêtres refuse d'être plus petite que sa zone. Le séparateur, au clavier comme à la
+souris, ne rend alors plus ses fenêtres visibles plus petites que cette taille (voir
+Fenêtre trop grande pour sa zone). Si une
+fenêtre accepte plus tard une taille plus petite (police du terminal réduite…), la valeur
+retenue est effacée et réapprise au besoin.
+
+tillingz retient l'application, la zone et la taille minimale, jamais le titre ni le
+contenu des fenêtres.
 
 ### Ce qui est ignoré
 
@@ -207,12 +233,12 @@ On y trouve aussi la roue dentée de tillingz dans l'application Extensions. Ré
 disponibles :
 
 - **Disposition** : pas du séparateur (1 % par défaut), espace entre les fenêtres (0 px par
-  défaut), limite du séparateur pour chaque sens de coupure (25 % par défaut) ;
+  défaut) ;
 - **Coupure des écrans** : pour chaque écran, sens de la première coupure : automatique,
   gauche / droite ou haut / bas.
   Les fenêtres rangées sur cet écran sont replacées tout de suite ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
-- **Dispositions mémorisées** : les zones de chaque écran, avec un retour à la disposition
+- **Dispositions mémorisées** : les zones de chaque écran sur chaque espace de travail, avec un retour à la disposition
   par défaut écran par écran ou pour tous ;
 - **Raccourcis** : tous, au format GTK (`<Super>o`), plusieurs séparés par des virgules.
 
@@ -240,8 +266,9 @@ gsettings --schemadir schemas set org.gnome.shell.extensions.tillingz \
 - Les fenêtres d'une même application sont reconnues **par leur ordre d'ouverture**. Si une
   application rouvre ses fenêtres dans un autre ordre que la fois précédente, leurs places
   peuvent s'échanger.
-- Les zones ne dépendent pas de l'espace de travail : la disposition d'un écran vaut pour
-  tous ses espaces de travail.
+- Les dispositions suivent les espaces de travail par leur rang. Après une reconnexion,
+  l'espace n° 3 reprend la disposition qu'avait l'espace n° 3, même si ce n'est plus le
+  même travail. Les places mémorisées des fenêtres retiennent aussi ce rang.
 - Une zone se coupe toujours en deux : trois colonnes égales demandent d'ajuster un
   séparateur à la main.
 

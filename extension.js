@@ -17,6 +17,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 // Taille minimale (px) d'une zone créée par un nouveau séparateur.
 const MIN_ZONE_PX = 300;
+// Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
+const ZONE_FLOOR_PX = 100;
 // Délais (ms) des vérifications après un placement. Ils s'allongent : une
 // application qui a reçu une rafale de tailles (séparateur déplacé en
 // répétition) peut mettre près d'une seconde à rattraper la dernière.
@@ -267,6 +269,37 @@ function insetRect(raw, wa, gap) {
 
 const round3 = v => Math.round(v * 1000) / 1000;
 
+// Taille minimale du nœud `node` (chemin `path`) selon l'axe `size`, d'après
+// celle de chaque zone (`mins` : chemin → {width, height}).
+function nodeNeed(node, path, mins, size) {
+    if (isLeaf(node))
+        return mins.get(path)[size];
+    const a = nodeNeed(node.a, `${path}a`, mins, size);
+    const b = nodeNeed(node.b, `${path}b`, mins, size);
+    return node.split === (size === 'width' ? 'v' : 'h') ? a + b : Math.max(a, b);
+}
+
+// Ajuste les séparateurs de l'arbre, de la racine vers les zones, pour que
+// chaque zone ait au moins sa taille minimale. Un séparateur ne bouge que
+// s'il le faut, et le moins possible. Renvoie faux si la place manque (les
+// séparateurs partagent alors au prorata des besoins).
+function fitTree(node, path, area, mins) {
+    if (isLeaf(node))
+        return area.width >= mins.get(path).width && area.height >= mins.get(path).height;
+    const size = node.split === 'v' ? 'width' : 'height';
+    const total = area[size];
+    const na = nodeNeed(node.a, `${path}a`, mins, size);
+    const nb = nodeNeed(node.b, `${path}b`, mins, size);
+    const lo = Math.ceil(na / total * 1000) / 1000;
+    const hi = Math.floor((total - nb) / total * 1000) / 1000;
+    const room = lo <= hi;
+    node.ratio = room ? clamp(node.ratio, lo, hi) : round3(na / (na + nb));
+    const [a, b] = splitArea(node, area);
+    const okA = fitTree(node.a, `${path}a`, a, mins);
+    const okB = fitTree(node.b, `${path}b`, b, mins);
+    return room && okA && okB;
+}
+
 export default class TillingzExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
@@ -293,8 +326,13 @@ export default class TillingzExtension extends Extension {
             (_d, win, op) => this._onGrabEnd(win, op));
         this._connect(global.display, 'window-created',
             (_d, win) => this._onWindowCreated(win));
-        for (const key of ['gap', 'layouts', 'ratios',
-            'ratio-limit-vertical', 'ratio-limit-horizontal']) {
+        // Une disposition par espace de travail : elles suivent les espaces
+        // créés, supprimés ou réordonnés.
+        this._wsList = this._workspaces();
+        this._migrateLayouts();
+        for (const signal of ['workspace-added', 'workspace-removed', 'workspaces-reordered'])
+            this._connect(global.workspace_manager, signal, () => this._syncWorkspaces());
+        for (const key of ['gap', 'layouts', 'ratios']) {
             this._connect(this._settings, `changed::${key}`,
                 () => this._reapplyAll());
         }
@@ -473,34 +511,103 @@ export default class TillingzExtension extends Extension {
 
     // ----------------------------------------------------------- dispositions
 
+    // Dispositions : une par espace de travail, chacune connecteur → arbre.
+    // Le tableau peut être plus long que la liste des espaces : la fin garde
+    // les dispositions des espaces qui n'existent plus (après une
+    // reconnexion, GNOME recrée les espaces au fur et à mesure).
     _layouts() {
+        let l;
         try {
-            const l = JSON.parse(this._settings.get_string('layouts'));
-            return l && typeof l === 'object' && !Array.isArray(l) ? l : {};
+            l = JSON.parse(this._settings.get_string('layouts'));
         } catch {
-            return {};
+            return [];
         }
+        const isMap = v => v && typeof v === 'object' && !Array.isArray(v);
+        if (Array.isArray(l))
+            return l.map(v => isMap(v) ? v : {});
+        // Ancien format (une disposition pour tous les espaces) : copiée sur
+        // chacun.
+        if (isMap(l)) {
+            const n = Math.max(1, global.workspace_manager.get_n_workspaces());
+            return Array.from({length: n}, () => JSON.parse(JSON.stringify(l)));
+        }
+        return [];
     }
 
-    // Disposition de l'écran `mon` (copie modifiable). Par défaut : un
-    // séparateur dans le sens de la coupure de l'écran, au ratio de
-    // l'ancienne clé `ratios` s'il y en a un.
-    _layout(mon) {
-        const stored = this._layouts()[mon.connector];
+    _migrateLayouts() {
+        try {
+            if (Array.isArray(JSON.parse(this._settings.get_string('layouts'))))
+                return;
+        } catch {}
+        this._settings.set_string('layouts', JSON.stringify(this._layouts()));
+    }
+
+    _workspaces() {
+        const wm = global.workspace_manager;
+        return Array.from({length: wm.get_n_workspaces()}, (_, i) => wm.get_workspace_by_index(i));
+    }
+
+    _activeWs() {
+        return global.workspace_manager.get_active_workspace_index();
+    }
+
+    // Espace de travail d'une fenêtre ; l'espace actif pour une fenêtre
+    // présente sur tous (elle suit la disposition de l'espace affiché).
+    _wsOf(win) {
+        if (!win || win.is_on_all_workspaces())
+            return this._activeWs();
+        return win.get_workspace()?.index() ?? this._activeWs();
+    }
+
+    // Les dispositions suivent les espaces : un espace supprimé emporte la
+    // sienne, un espace déplacé garde la sienne. Un nouvel espace reprend
+    // celle de l'espace actif, ou, ajouté en fin de liste, celle que
+    // l'espace de même rang avait avant (fin du tableau).
+    _syncWorkspaces() {
+        const old = this._wsList ?? [];
+        const cur = this._workspaces();
+        this._wsList = cur;
+        const all = this._layouts();
+        const tail = all.slice(old.length);
+        const active = global.workspace_manager.get_active_workspace();
+        const source = all[old.indexOf(active)] ?? all[0] ?? {};
+        const kept = cur.filter(w => old.includes(w)).length;
+        const out = cur.map((ws, i) => {
+            const j = old.indexOf(ws);
+            if (j >= 0)
+                return all[j] ?? {};
+            if (i >= kept && tail.length)
+                return tail.shift();
+            return JSON.parse(JSON.stringify(source));
+        });
+        const text = JSON.stringify(out.concat(tail));
+        if (text !== this._settings.get_string('layouts'))
+            this._settings.set_string('layouts', text);
+    }
+
+    // Disposition de l'écran `mon` sur l'espace `ws` (copie modifiable). Par
+    // défaut : un séparateur dans le sens de la coupure de l'écran, au ratio
+    // de l'ancienne clé `ratios` s'il y en a un.
+    _layout(mon, ws = this._activeWs()) {
+        const stored = this._layouts()[ws]?.[mon.connector];
         if (validTree(stored))
             return cloneTree(stored);
         const split = mon.cut === 'vertical' ? 'v' : 'h';
         const old = this._settings.get_value('ratios').deep_unpack()[mon.connector];
-        const [lo, hi] = this._ratioBounds(split);
-        const ratio = typeof old === 'number' ? clamp(old, lo, hi) : 0.5;
+        const ratio = typeof old === 'number' ? clamp(old, 0.05, 0.95) : 0.5;
         return {split, ratio, a: {}, b: {}};
     }
 
-    // Enregistre la disposition ; changed::layouts replace les fenêtres.
+    // Enregistre la disposition de l'écran `mon` sur l'espace `ws`, ajustée
+    // d'abord pour que chaque fenêtre de l'écran sur cet espace tienne dans
+    // sa zone (voir _fitLayout) ; changed::layouts replace les fenêtres.
     // Renvoie faux si rien n'a changé (aucun signal émis).
-    _saveLayout(mon, tree) {
+    _saveLayout(mon, tree, ws = this._activeWs(), culprit = null) {
+        this._fitLayout(mon, tree, ws, culprit);
         const layouts = this._layouts();
-        layouts[mon.connector] = tree;
+        while (layouts.length <= ws)
+            layouts.push({});
+        layouts[ws][mon.connector] = tree;
         const text = JSON.stringify(layouts);
         if (text === this._settings.get_string('layouts'))
             return false;
@@ -513,11 +620,13 @@ export default class TillingzExtension extends Extension {
         const layouts = this._layouts();
         let changed = false;
         for (const mon of this._monitors()) {
-            const tree = layouts[mon.connector];
             const split = mon.cut === 'vertical' ? 'v' : 'h';
-            if (validTree(tree) && tree.split && tree.split !== split) {
-                tree.split = split;
-                changed = true;
+            for (const l of layouts) {
+                const tree = l[mon.connector];
+                if (validTree(tree) && tree.split && tree.split !== split) {
+                    tree.split = split;
+                    changed = true;
+                }
             }
         }
         if (changed)
@@ -526,26 +635,114 @@ export default class TillingzExtension extends Extension {
             this._reapplyAll();
     }
 
-    // Bornes du ratio d'un séparateur : [limite, 1 - limite], selon son sens.
-    _ratioBounds(orient) {
-        const limit = this._settings.get_double(
-            `ratio-limit-${orient === 'v' ? 'vertical' : 'horizontal'}`);
-        return [limit, 1 - limit];
-    }
-
-    // `user` : changement demandé par l'utilisateur. On retient d'où venait
-    // le séparateur, pour pouvoir y revenir si une fenêtre refuse sa taille
-    // (voir _onRefused).
-    _setNodeRatio(mon, tree, nodePath, ratio, user = true) {
+    _setNodeRatio(mon, tree, nodePath, ratio, ws) {
         const node = nodeAt(tree, nodePath);
-        const [lo, hi] = this._ratioBounds(node.split);
-        if (user)
-            this._lastMove = {connector: mon.connector, path: nodePath, from: node.ratio};
-        node.ratio = round3(clamp(ratio, lo, hi));
+        node.ratio = round3(clamp(ratio, 0.001, 0.999));
         // Ratio inchangé (butée) : pas de signal, on replace quand même les
         // fenêtres (l'une a pu être redimensionnée à la souris).
-        if (!this._saveLayout(mon, tree))
+        if (!this._saveLayout(mon, tree, ws))
             this._reapplyAll();
+    }
+
+    // Taille minimale connue d'une fenêtre : celle qu'elle a refusée depuis
+    // son ouverture, sinon celle retenue pour son application.
+    _minSize(entry, m = this._memory()) {
+        const mem = entry.app ? this._appMemory(m, entry.app).min : {};
+        return {...mem, ...entry.min};
+    }
+
+    // Fenêtres rangées dans une zone de l'écran, sur l'espace `ws` (réduites
+    // comprises : elles reviendront dans leur zone) : [[win, entry]].
+    _windowsOn(mon, ws) {
+        const workspace = global.workspace_manager.get_workspace_by_index(ws);
+        if (!workspace)
+            return [];
+        return [...this._tracked ?? []].filter(([win, entry]) =>
+            entry.connector === mon.connector && entry.zone !== 'full' &&
+            win.located_on_workspace(workspace));
+    }
+
+    // Taille minimale de chaque zone de `tree` (espace `ws`) : la plus grande
+    // taille minimale connue de ses fenêtres, plus l'espace entre les
+    // fenêtres. `extra` ({path, min}) compte une fenêtre de plus, `skip` une
+    // de moins.
+    _zoneMins(mon, tree, ws, extra = null, skip = null) {
+        const gap = 2 * this._settings.get_int('gap');
+        const m = this._memory();
+        const mins = new Map(treeLeaves(tree, mon.workArea).map(l =>
+            [l.path, {width: ZONE_FLOOR_PX, height: ZONE_FLOOR_PX}]));
+        const add = (path, min) => {
+            const z = mins.get(path);
+            for (const size of ['width', 'height']) {
+                if (min[size])
+                    z[size] = Math.max(z[size], min[size] + gap);
+            }
+        };
+        for (const [win, entry] of this._windowsOn(mon, ws)) {
+            if (win !== skip)
+                add(normalizePath(tree, entry.zone), this._minSize(entry, m));
+        }
+        if (extra)
+            add(extra.path, extra.min);
+        return mins;
+    }
+
+    // Réagence les zones de `tree` (espace `ws`) pour que chaque fenêtre de
+    // l'écran sur cet espace tienne dans la sienne. Si l'écran n'y suffit
+    // pas, des fenêtres partent sur un autre écran, là où elles tiennent. On
+    // choisit d'abord une fenêtre dont le départ suffit, en commençant par
+    // `culprit` (celle qui vient d'arriver ou de refuser sa taille), puis les
+    // plus grandes.
+    _fitLayout(mon, tree, ws, culprit = null) {
+        if (!this._tracked)
+            return;
+        const wa = mon.workArea;
+        const fitsWithout = win =>
+            fitTree(cloneTree(tree), '', wa, this._zoneMins(mon, tree, ws, null, win));
+        const m = this._memory();
+        const area = ([win, entry]) => win === culprit ? Infinity
+            : (this._minSize(entry, m).width ?? 0) * (this._minSize(entry, m).height ?? 0);
+        const tried = new Set();
+        while (!fitTree(tree, '', wa, this._zoneMins(mon, tree, ws))) {
+            const candidates = this._windowsOn(mon, ws)
+                .filter(([win]) => !tried.has(win))
+                .sort((x, y) => area(y) - area(x));
+            if (candidates.length === 0)
+                return;
+            const [win, entry] = candidates.find(([w]) => fitsWithout(w)) ?? candidates[0];
+            tried.add(win);
+            const room = this._findRoom(entry, mon, ws);
+            if (!room)
+                continue;
+            this._track(win, room.mon.connector, room.path);
+            if (!this._saveLayout(room.mon, room.tree, ws))
+                this._place(win, this._zones(room.mon, room.tree).find(z => z.path === room.path).rect);
+        }
+    }
+
+    // Zone d'un autre écran, sur l'espace `ws`, où la fenêtre tient sans
+    // écraser les autres (une zone vide de préférence, puis la plus grande) :
+    // {mon, tree, path}, `tree` étant déjà ajusté, ou null.
+    _findRoom(entry, from, ws) {
+        const min = this._minSize(entry);
+        let best = null;
+        for (const mon of this._monitors()) {
+            if (mon.connector === from.connector)
+                continue;
+            const tree = this._layout(mon, ws);
+            const used = new Set(this._windowsOn(mon, ws).map(([, e]) => normalizePath(tree, e.zone)));
+            for (const leaf of treeLeaves(tree, mon.workArea)) {
+                const test = cloneTree(tree);
+                if (!fitTree(test, '', mon.workArea,
+                    this._zoneMins(mon, test, ws, {path: leaf.path, min})))
+                    continue;
+                const score = [used.has(leaf.path) ? 0 : 1, leaf.raw.width * leaf.raw.height];
+                if (!best || score[0] > best.score[0] ||
+                    (score[0] === best.score[0] && score[1] > best.score[1]))
+                    best = {mon, tree: test, path: leaf.path, score};
+            }
+        }
+        return best;
     }
 
     // Zone de référence pour les raccourcis de séparateur : celle de la
@@ -556,37 +753,40 @@ export default class TillingzExtension extends Extension {
             const entry = this._entry(win);
             const index = entry ? this._indexOf(entry.connector) : win.get_monitor();
             const mon = this._monitor(index >= 0 ? index : 0);
-            const tree = this._layout(mon);
+            const ws = this._wsOf(win);
+            const tree = this._layout(mon, ws);
             if (entry && entry.zone !== 'full')
-                return {mon, tree, path: normalizePath(tree, entry.zone)};
+                return {mon, ws, tree, path: normalizePath(tree, entry.zone)};
             if (entry?.prev != null)
-                return {mon, tree, path: normalizePath(tree, entry.prev)};
-            return {mon, tree, path: leafAt(tree, mon.workArea, center(win.get_frame_rect()))};
+                return {mon, ws, tree, path: normalizePath(tree, entry.prev)};
+            return {mon, ws, tree, path: leafAt(tree, mon.workArea, center(win.get_frame_rect()))};
         }
         const mon = this._currentMonitor();
-        const tree = this._layout(mon);
+        const ws = this._activeWs();
+        const tree = this._layout(mon, ws);
         const [x, y] = global.get_pointer();
-        return {mon, tree, path: leafAt(tree, mon.workArea, {x, y})};
+        return {mon, ws, tree, path: leafAt(tree, mon.workArea, {x, y})};
     }
 
     // Déplace le séparateur le plus proche de la zone active dans la
     // direction `dir` : vertical pour ← →, horizontal pour ↑ ↓.
     _moveSeparator(dir) {
         const {axis, sign} = DIRECTIONS[dir];
-        const {mon, tree, path} = this._activeZone();
+        const {mon, ws, tree, path} = this._activeZone();
         const nodePath = ancestorSplit(tree, path, axis === 'x' ? 'v' : 'h');
         if (nodePath === null)
             return;
         const step = this._settings.get_double('step');
-        this._setNodeRatio(mon, tree, nodePath, nodeAt(tree, nodePath).ratio + sign * step);
+        this._setNodeRatio(mon, tree, nodePath, nodeAt(tree, nodePath).ratio + sign * step, ws);
     }
 
     // Uniformise les zones de l'écran courant : chaque séparateur partage sa
     // place au prorata du nombre de colonnes (ou de rangées) de chaque côté,
     // pour que toutes les zones d'une même rangée aient la même largeur (et
-    // celles d'une même colonne la même hauteur). Borné par les limites.
+    // celles d'une même colonne la même hauteur), puis ajusté aux tailles
+    // minimales des fenêtres.
     _resetRatio() {
-        const {mon, tree} = this._activeZone();
+        const {mon, ws, tree} = this._activeZone();
         const span = (n, o) => {
             if (isLeaf(n))
                 return 1;
@@ -598,24 +798,23 @@ export default class TillingzExtension extends Extension {
             if (isLeaf(n))
                 return;
             const sa = span(n.a, n.split);
-            const [lo, hi] = this._ratioBounds(n.split);
-            n.ratio = round3(Math.min(hi, Math.max(lo, sa / (sa + span(n.b, n.split)))));
+            n.ratio = round3(sa / (sa + span(n.b, n.split)));
             equalize(n.a);
             equalize(n.b);
         };
         equalize(tree);
-        if (!this._saveLayout(mon, tree))
+        if (!this._saveLayout(mon, tree, ws))
             this._reapplyAll();
     }
 
     // Coupe la zone active en deux (`orient` : 'v' gauche / droite, 'h'
     // haut / bas). Ses fenêtres vont dans la première moitié.
     _splitZone(orient) {
-        const {mon, tree, path} = this._activeZone();
+        const {mon, ws, tree, path} = this._activeZone();
         const area = nodeArea(tree, path, mon.workArea);
         if ((orient === 'v' ? area.width : area.height) < 2 * MIN_ZONE_PX)
             return;
-        this._saveLayout(mon, withNode(tree, path, {split: orient, ratio: 0.5, a: {}, b: {}}));
+        this._saveLayout(mon, withNode(tree, path, {split: orient, ratio: 0.5, a: {}, b: {}}), ws);
     }
 
     // Retire le séparateur d'orientation `orient` le plus proche de la zone
@@ -623,7 +822,7 @@ export default class TillingzExtension extends Extension {
     // fenêtres de l'autre côté vont dans la zone qui recouvre maintenant
     // leur ancien emplacement.
     _unsplitZone(orient) {
-        const {mon, tree, path} = this._activeZone();
+        const {mon, ws, tree, path} = this._activeZone();
         const nodePath = ancestorSplit(tree, path, orient);
         if (nodePath === null)
             return;
@@ -640,8 +839,8 @@ export default class TillingzExtension extends Extension {
             const old = oldLeaves.find(l => l.path === normalizePath(tree, p));
             return old ? leafAt(newTree, wa, center(old.raw)) : nodePath;
         };
-        for (const entry of this._tracked.values()) {
-            if (entry.connector !== mon.connector)
+        for (const [win, entry] of this._tracked) {
+            if (entry.connector !== mon.connector || this._wsOf(win) !== ws)
                 continue;
             if (entry.zone !== 'full')
                 entry.zone = remap(entry.zone);
@@ -650,12 +849,12 @@ export default class TillingzExtension extends Extension {
         const m = this._memory();
         for (const key of Object.keys(m)) {
             const mem = this._appMemory(m, key);
-            mem.slots = mem.slots.map(s => s && s.connector === mon.connector && s.zone !== 'full'
-                ? {connector: s.connector, zone: remap(s.zone)} : s);
-            m[key] = mem;
+            mem.slots = mem.slots.map(s => s && s.connector === mon.connector &&
+                s.zone !== 'full' && (s.ws ?? ws) === ws ? {...s, zone: remap(s.zone)} : s);
+            m[key] = this._packMemory(mem);
         }
         this._saveMemory(m);
-        this._saveLayout(mon, newTree);
+        this._saveLayout(mon, newTree, ws);
     }
 
     // ----------------------------------------------------------------- zones
@@ -668,13 +867,13 @@ export default class TillingzExtension extends Extension {
             ({mon, path: l.path, raw: l.raw, rect: insetRect(l.raw, mon.workArea, gap)}));
     }
 
-    _allZones() {
-        return this._monitors().flatMap(mon => this._zones(mon));
+    _allZones(ws = this._activeWs()) {
+        return this._monitors().flatMap(mon => this._zones(mon, this._layout(mon, ws)));
     }
 
     // Rectangle de la zone `path` (corrigé si la disposition a changé).
-    _zoneRect(mon, path) {
-        const tree = this._layout(mon);
+    _zoneRect(mon, path, ws = this._activeWs()) {
+        const tree = this._layout(mon, ws);
         const p = normalizePath(tree, path);
         return this._zones(mon, tree).find(z => z.path === p).rect;
     }
@@ -745,6 +944,8 @@ export default class TillingzExtension extends Extension {
             entry.signals.push(win.connect('unmanaged', () => this._untrack(win)));
             entry.signals.push(win.connect('position-changed',
                 () => this._onPositionChanged(win)));
+            entry.signals.push(win.connect('workspace-changed',
+                () => this._onWorkspaceChanged(win)));
             this._tracked.set(win, entry);
         }
         entry.connector = connector;
@@ -790,6 +991,17 @@ export default class TillingzExtension extends Extension {
             this._untrack(win);
     }
 
+    // Fenêtre envoyée sur un autre espace de travail : elle prend la même
+    // zone (ou la plus proche) dans la disposition de cet espace.
+    _onWorkspaceChanged(win) {
+        const entry = this._tracked?.get(win);
+        if (!entry || entry.zone === 'full' || !win.get_workspace())
+            return;
+        const index = this._indexOf(entry.connector);
+        if (index >= 0)
+            this._placeZone(win, this._monitor(index), entry.zone, entry.prev);
+    }
+
     _settle(win) {
         const entry = this._tracked.get(win);
         if (entry)
@@ -821,8 +1033,10 @@ export default class TillingzExtension extends Extension {
             if (this._tracked?.get(win) !== entry || entry.zone === 'full')
                 return GLib.SOURCE_REMOVE;
             const frame = rectOf(win.get_frame_rect());
-            if (sameRect(frame, rect))
+            if (sameRect(frame, rect)) {
+                this._learnMinSize(entry, rect, frame);
                 return GLib.SOURCE_REMOVE;
+            }
             if (attempt + 1 < RETRY_DELAYS_MS.length) {
                 this._settle(win);
                 if (win.get_maximized())
@@ -833,7 +1047,9 @@ export default class TillingzExtension extends Extension {
                 // Taille stable mais différente de la zone : l'application
                 // refuse (taille minimale, ou pas de redimensionnement des
                 // terminaux).
-                this._onRefused(win, entry, rect);
+                if (!win.minimized)
+                    this._learnMinSize(entry, rect, frame);
+                this._onRefused(win, entry, rect, frame);
             } else {
                 // Encore en mouvement : une dernière demande, sans suivi.
                 this._settle(win);
@@ -843,43 +1059,56 @@ export default class TillingzExtension extends Extension {
         });
     }
 
-    // La fenêtre est restée plus grande que sa zone le long du dernier
-    // séparateur déplacé : l'application refuse d'être plus petite. Le
-    // séparateur recule d'autant, sans dépasser sa position d'avant ce
-    // déplacement (pas d'aller-retour si deux fenêtres voisines sont trop
-    // grandes toutes les deux).
-    _onRefused(win, entry, rect) {
-        if (entry.zone === 'full' || win.minimized ||
-            !win.located_on_workspace(global.workspace_manager.get_active_workspace()))
+    // La fenêtre est restée plus grande que sa zone : l'application refuse
+    // d'être plus petite. Sa taille est retenue (entry.min, _learnMinSize)
+    // et les zones de l'écran se réagencent pour qu'elle tienne.
+    _onRefused(win, entry, rect, frame) {
+        if (entry.zone === 'full' || win.minimized)
+            return;
+        if (frame.width - rect.width <= REFUSE_TOLERANCE &&
+            frame.height - rect.height <= REFUSE_TOLERANCE)
             return;
         const index = this._indexOf(entry.connector);
-        const move = this._lastMove;
-        if (index < 0 || move?.connector !== entry.connector)
+        if (index < 0)
             return;
         const mon = this._monitor(index);
-        const tree = this._layout(mon);
-        const node = nodeAt(tree, move.path);
-        const path = normalizePath(tree, entry.zone);
-        if (isLeaf(node) || path.length <= move.path.length || !path.startsWith(move.path))
-            return;
-        const size = node.split === 'v' ? 'width' : 'height';
-        const extra = win.get_frame_rect()[size] - rect[size];
-        if (extra <= REFUSE_TOLERANCE)
-            return;
-        const delta = extra / nodeArea(tree, move.path, mon.workArea)[size];
-        let target;
-        if (path[move.path.length] === 'a') {
-            target = Math.min(Math.ceil((node.ratio + delta) * 1000) / 1000,
-                Math.max(move.from, node.ratio));
-            if (target <= node.ratio)
-                return;
-        } else {
-            target = Math.max(Math.floor((node.ratio - delta) * 1000) / 1000,
-                Math.min(move.from, node.ratio));
-            if (target >= node.ratio)
-                return;
+        const ws = this._wsOf(win);
+        this._saveLayout(mon, this._layout(mon, ws), ws, win);
+    }
+
+    // Taille minimale de l'application, retenue dans sa mémoire : la taille
+    // d'une fenêtre restée plus grande que sa zone. Une fenêtre qui accepte
+    // une taille plus petite que celle retenue l'efface (l'application a pu
+    // changer, la police d'un terminal par exemple).
+    _learnMinSize(entry, rect, frame) {
+        entry.min ??= {};
+        for (const size of ['width', 'height']) {
+            if (frame[size] - rect[size] > REFUSE_TOLERANCE)
+                entry.min[size] = frame[size];
+            else if (entry.min[size] > frame[size])
+                delete entry.min[size];
         }
-        this._setNodeRatio(mon, tree, move.path, target, false);
+        if (!entry.app || !this._settings.get_boolean('remember-windows'))
+            return;
+        const m = this._memory();
+        const mem = this._appMemory(m, entry.app);
+        let changed = false;
+        for (const size of ['width', 'height']) {
+            if (frame[size] - rect[size] > REFUSE_TOLERANCE) {
+                changed ||= mem.min[size] !== frame[size];
+                mem.min[size] = frame[size];
+            } else if (mem.min[size] > frame[size]) {
+                delete mem.min[size];
+                changed = true;
+            }
+        }
+        if (!changed)
+            return;
+        if (mem.slots.length === 0 && Object.keys(mem.min).length === 0)
+            delete m[entry.app];
+        else
+            m[entry.app] = this._packMemory(mem);
+        this._saveMemory(m);
     }
 
     _maximizeOn(win, mon) {
@@ -889,10 +1118,17 @@ export default class TillingzExtension extends Extension {
         win.maximize(Meta.MaximizeFlags.BOTH);
     }
 
+    // Si la zone est plus petite que la taille minimale connue de la
+    // fenêtre, les zones se réagencent d'abord (changed::layouts replace
+    // alors toutes les fenêtres, celle-ci comprise), ou la fenêtre part sur
+    // un autre écran si celui-ci n'y suffit pas.
     _placeZone(win, mon, path, prev = null) {
-        const tree = this._layout(mon);
+        const ws = this._wsOf(win);
+        const tree = this._layout(mon, ws);
         const p = normalizePath(tree, path);
-        this._track(win, mon.connector, p, prev);
+        const entry = this._track(win, mon.connector, p, prev);
+        if (this._saveLayout(mon, tree, ws, win) || entry.connector !== mon.connector)
+            return;
         this._place(win, this._zones(mon, tree).find(z => z.path === p).rect);
     }
 
@@ -910,7 +1146,7 @@ export default class TillingzExtension extends Extension {
             if (entry.zone === 'full' || win.get_maximized() || win.is_fullscreen())
                 continue;
             const mon = this._monitor(index);
-            const tree = this._layout(mon);
+            const tree = this._layout(mon, this._wsOf(win));
             const path = normalizePath(tree, entry.zone);
             if (path !== entry.zone) {
                 // Zone coupée ou fusionnée : la fenêtre en change.
@@ -924,11 +1160,11 @@ export default class TillingzExtension extends Extension {
     // Reprend les fenêtres déjà posées dans une zone (après un verrouillage
     // d'écran, qui désactive les extensions, par exemple).
     _adoptWindows() {
-        const zones = this._allZones();
         for (const actor of global.get_window_actors()) {
             const win = actor.get_meta_window();
             if (!this._isManageable(win) || this._tracked.has(win) || win.get_maximized())
                 continue;
+            const zones = this._allZones(this._wsOf(win));
             const frame = win.get_frame_rect();
             const match = zones.find(z => sameRect(frame, z.rect, ADOPT_TOLERANCE));
             if (match)
@@ -982,11 +1218,32 @@ export default class TillingzExtension extends Extension {
             mem = {slots: v, last: 0};
         else if (v && Array.isArray(v.slots))
             mem = {slots: v.slots, last: Number.isInteger(v.last) ? v.last : 0};
+        // Taille minimale de l'application, si elle en a refusé une.
+        mem.min = {};
+        for (const size of ['width', 'height']) {
+            const n = v?.min?.[size];
+            if (Number.isInteger(n) && n > 0)
+                mem.min[size] = n;
+        }
         // Anciens noms des deux demi-zones.
         const zones = {first: 'a', second: 'b'};
-        mem.slots = mem.slots.map(s => s && typeof s.zone === 'string'
-            ? {connector: s.connector, zone: zones[s.zone] ?? s.zone} : null);
+        mem.slots = mem.slots.map(s => {
+            if (!s || typeof s.zone !== 'string')
+                return null;
+            const slot = {connector: s.connector, zone: zones[s.zone] ?? s.zone};
+            if (Number.isInteger(s.ws))
+                slot.ws = s.ws;
+            return slot;
+        });
         return mem;
+    }
+
+    // Forme enregistrée : `min` seulement s'il est connu.
+    _packMemory(mem) {
+        const out = {slots: mem.slots, last: mem.last};
+        if (Object.keys(mem.min).length)
+            out.min = mem.min;
+        return out;
     }
 
     // Indices des places tenues par les fenêtres ouvertes de `key`, sauf `except`.
@@ -1004,7 +1261,7 @@ export default class TillingzExtension extends Extension {
             return;
         const m = this._memory();
         const mem = this._appMemory(m, entry.app);
-        const slot = {connector: entry.connector, zone: entry.zone};
+        const slot = {connector: entry.connector, zone: entry.zone, ws: this._wsOf(win)};
         let i = entry.slot;
         if (!Number.isInteger(i) || i >= mem.slots.length) {
             // Pas encore de place : une place libre identique, sinon une
@@ -1012,7 +1269,7 @@ export default class TillingzExtension extends Extension {
             const claimed = this._claimed(entry.app, win);
             const free = j => !claimed.has(j);
             i = mem.slots.findIndex((s, j) => free(j) && s &&
-                s.connector === slot.connector && s.zone === slot.zone);
+                s.connector === slot.connector && s.zone === slot.zone && s.ws === slot.ws);
             if (i < 0)
                 i = mem.slots.findIndex((s, j) => free(j) && !s);
             if (i < 0 && mem.slots.length < MEMORY_SLOTS)
@@ -1025,7 +1282,7 @@ export default class TillingzExtension extends Extension {
         mem.slots[i] = slot;
         mem.last = i;
         entry.slot = i;
-        m[entry.app] = mem;
+        m[entry.app] = this._packMemory(mem);
         this._saveMemory(m);
     }
 
@@ -1040,12 +1297,12 @@ export default class TillingzExtension extends Extension {
         entry.slot = undefined;
         while (mem.slots.length && !mem.slots[mem.slots.length - 1])
             mem.slots.pop();
-        if (mem.slots.length === 0) {
+        if (mem.slots.length === 0 && Object.keys(mem.min).length === 0) {
             delete m[entry.app];
         } else {
-            if (!mem.slots[mem.last])
+            if (mem.slots.length && !mem.slots[mem.last])
                 mem.last = mem.slots.findIndex(Boolean);
-            m[entry.app] = mem;
+            m[entry.app] = this._packMemory(mem);
         }
         this._saveMemory(m);
     }
@@ -1083,11 +1340,15 @@ export default class TillingzExtension extends Extension {
         const usable = s => s && this._indexOf(s.connector) >= 0;
         const claimed = this._claimed(key, win);
         const free = mem.slots.filter((s, j) => !claimed.has(j) && usable(s));
-        // Indice : une fenêtre qui s'ouvre déjà maximisée (état restauré par
-        // l'application) prend de préférence une place plein écran, et
-        // inversement. Sinon, l'ordre de la liste décide.
+        // Préférences : une place de l'espace de travail où la fenêtre
+        // s'ouvre, puis, pour une fenêtre qui s'ouvre déjà maximisée (état
+        // restauré par l'application), une place plein écran, et
+        // inversement. À égalité, l'ordre de la liste décide. La fenêtre
+        // reste sur son espace de travail.
         const maximized = this._isMaximized(win);
-        let slot = free.find(s => (s.zone === 'full') === maximized) ?? free[0];
+        const ws = this._wsOf(win);
+        const score = s => (s.ws === ws ? 2 : 0) + ((s.zone === 'full') === maximized ? 1 : 0);
+        let slot = free.reduce((best, s) => !best || score(s) > score(best) ? s : best, null);
         if (!slot)
             slot = usable(mem.slots[mem.last]) ? mem.slots[mem.last] : mem.slots.find(usable);
         if (!slot)
@@ -1126,7 +1387,7 @@ export default class TillingzExtension extends Extension {
                 this._maximizeOn(win, mon);
             return;
         }
-        const rect = this._zoneRect(mon, entry.zone);
+        const rect = this._zoneRect(mon, entry.zone, this._wsOf(win));
         if (win.get_maximized() || win.is_fullscreen() ||
             !sameRect(win.get_frame_rect(), rect, ADOPT_TOLERANCE))
             this._place(win, rect);
@@ -1196,7 +1457,7 @@ export default class TillingzExtension extends Extension {
 
         const index = this._indexOf(entry.connector);
         const mon = this._monitor(index);
-        const tree = this._layout(mon);
+        const tree = this._layout(mon, this._wsOf(win));
 
         if (entry.zone === 'full') {
             const prev = entry.prev != null ? normalizePath(tree, entry.prev) : null;
@@ -1443,7 +1704,8 @@ export default class TillingzExtension extends Extension {
         }
 
         const mon = this._monitor(index);
-        const tree = this._layout(mon);
+        const ws = this._wsOf(win);
+        const tree = this._layout(mon, ws);
         const path = normalizePath(tree, entry.zone);
         const gap = this._settings.get_int('gap');
         const g = grab.rect;
@@ -1454,7 +1716,7 @@ export default class TillingzExtension extends Extension {
             ['y', 'height', 'h', 'a', f.y + f.height !== g.y + g.height, f.y + f.height + Math.floor(gap / 2)],
             ['y', 'height', 'h', 'b', f.y !== g.y, f.y - Math.ceil(gap / 2)],
         ];
-        let moved = null;
+        let moved = false;
         for (const [pos, size, orient, side, changed, at] of edges) {
             if (!changed)
                 continue;
@@ -1463,13 +1725,10 @@ export default class TillingzExtension extends Extension {
                 continue;
             const node = nodeAt(tree, nodePath);
             const area = nodeArea(tree, nodePath, mon.workArea);
-            const [lo, hi] = this._ratioBounds(orient);
-            moved ??= {connector: mon.connector, path: nodePath, from: node.ratio};
-            node.ratio = round3(clamp((at - area[pos]) / area[size], lo, hi));
+            moved = true;
+            node.ratio = round3(clamp((at - area[pos]) / area[size], 0.001, 0.999));
         }
-        if (moved)
-            this._lastMove = moved;
-        if (!moved || !this._saveLayout(mon, tree))
+        if (!moved || !this._saveLayout(mon, tree, ws))
             this._place(win, this._zones(mon, tree).find(z => z.path === path).rect);
     }
 }

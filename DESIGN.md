@@ -45,12 +45,16 @@ L'espace entre fenêtres vaut 0 par défaut et doit rester configurable.
 
 ### Séparateurs
 
-- **Un ratio par écran**, de 0.5 par défaut, borné entre une limite et 1 moins cette limite. La limite (0.25 par défaut) se règle séparément pour les coupures verticales (`ratio-limit-vertical`) et horizontales (`ratio-limit-horizontal`).
+- **Un ratio par écran**, de 0.5 par défaut. Il n'a pas de bornes fixes : il est limité
+  par la taille minimale des fenêtres (voir « Zone trop petite ») et, pour une zone sans
+  fenêtre de taille connue, par un plancher de 100 px. (Les anciennes clés
+  `ratio-limit-vertical` / `ratio-limit-horizontal` ont été retirées.)
 - Il est réglé au clavier par pas de **1 %**, valeur configurable.
 - **Il agit sur l'écran courant**, c'est-à-dire l'écran de la fenêtre active. S'il n'y a pas
   de fenêtre active, c'est l'écran sous le pointeur.
 - Quand le ratio change, **toutes les fenêtres placées dans les demi-zones de cet écran sont
-  redimensionnées tout de suite**, sur tous les espaces de travail. Le séparateur bouge pour
+  redimensionnées tout de suite**, sur l'espace de travail concerné (voir « Une disposition
+  par espace de travail »). Le séparateur bouge pour
   les deux fenêtres à la fois.
 - Le ratio est **gardé** dans les GSettings et survit au redémarrage.
 - *Bonus, pas indispensable* : si l'utilisateur redimensionne à la souris une fenêtre placée
@@ -104,6 +108,25 @@ continue de marcher si les écrans changent.
   et l'état maximisé de sa session après la première image). Si toutes les places sont tenues, elle va à la dernière place utilisée
   par l'application ; une application jamais rangée reste où GNOME la met. Fermer une
   fenêtre ne fait rien oublier ; la déplacer à la souris hors de sa zone vide sa place.
+  Chaque application retient aussi sa **taille minimale** (`min: {width, height}`) : la
+  taille d'une fenêtre restée plus grande que sa zone après les réessais. La fenêtre la
+  retient aussi pour elle-même (`entry.min`, même sans mémoire). Une fenêtre qui accepte
+  une taille plus petite efface la valeur retenue pour cet axe.
+- **Zone trop petite** : toute disposition enregistrée passe d'abord par `_fitLayout`
+  (appelé par `_saveLayout`). La taille minimale de chaque zone est la plus grande taille
+  minimale connue de ses fenêtres sur cet espace de travail (réduites comprises), plus deux
+  fois l'espace entre fenêtres, et au moins 100 px. `fitTree` parcourt l'arbre de la
+  racine vers les zones : chaque séparateur reste où il est s'il laisse à chaque côté sa
+  taille minimale (somme des besoins dans le sens du séparateur, maximum dans l'autre),
+  sinon il se déplace juste assez. Toutes les zones de l'écran peuvent donc bouger, pas
+  seulement les voisines. Si l'écran n'y suffit pas, des fenêtres partent sur un autre
+  écran : d'abord une dont le départ suffit, en commençant par celle qui vient d'arriver
+  ou de refuser sa taille, puis les plus grandes. Elle va dans une zone de l'autre écran
+  où elle tient sans écraser les autres, une zone vide de préférence, puis la plus
+  grande (`_findRoom`). Sans place nulle part, elle reste et déborde. Le réagencement a
+  lieu quand une fenêtre refuse sa taille (`_onRefused`), quand une fenêtre est rangée
+  (`_placeZone` : la zone est agrandie avant de la poser), à chaque déplacement de
+  séparateur, coupure ou uniformisation, et quand une fenêtre change d'espace de travail.
   Clés `remember-windows` (activé par défaut) et `window-memory` (JSON), réglables et
   effaçables dans les préférences.
 - **La souris garde son comportement d'origine** : un clic donne le focus, et une fenêtre
@@ -196,15 +219,28 @@ Chaque zone peut être recoupée : `Super+P` en gauche / droite, `Super+I` en ha
 de la zone active (la zone active s'étend sur toute la place du séparateur retiré). La remise
 à 50 % devient « uniformiser » sur `Super+U` : chaque séparateur de l'écran partage sa place
 au prorata du nombre de colonnes (ou de rangées) de chaque côté, pour des zones de même
-taille (dans les limites du séparateur).
+taille (puis ajustées aux tailles minimales des fenêtres).
 
 - **Modèle** : la disposition d'un écran est un arbre binaire, enregistré en JSON dans la
-  clé `layouts` (connecteur → arbre). Un séparateur est `{split: 'v' | 'h', ratio, a, b}`
+  clé `layouts` (par espace de travail, connecteur → arbre). Un séparateur est `{split: 'v' | 'h', ratio, a, b}`
   (`v` : `a` à gauche, `b` à droite ; `h` : `a` en haut, `b` en bas), une zone est `{}`. Une
   zone est désignée par son chemin depuis la racine (`'a'`, `'ba'`…, `''` sans séparateur) :
   c'est ce que retiennent la table de suivi et la mémoire des fenêtres. Les anciennes
   demi-zones `first` / `second` deviennent `a` / `b`, et l'ancienne clé `ratios` donne le
   ratio de la racine tant qu'un écran n'a pas de disposition enregistrée.
+- **Une disposition par espace de travail** : `layouts` est un tableau indexé par le rang de
+  l'espace (`[{connecteur: arbre}, …]`). L'ancien format (un seul objet) est copié sur chaque
+  espace au premier lancement. Les dispositions suivent les espaces (`workspace-added`,
+  `workspace-removed`, `workspaces-reordered`, `_syncWorkspaces`) : un espace supprimé
+  emporte la sienne, un espace déplacé garde la sienne, un nouvel espace reprend celle de
+  l'espace actif. La fin du tableau peut garder les dispositions d'espaces qui n'existent
+  plus : après une reconnexion, GNOME recrée les espaces un à un, et un espace ajouté en fin
+  de liste reprend celle de son rang. Chaque fenêtre suit la disposition de son espace
+  (`_wsOf` ; l'espace affiché pour une fenêtre présente sur tous). Envoyée sur un autre
+  espace (`workspace-changed`), elle y prend la même zone (`normalizePath`). Raccourcis de
+  séparateur et coupures agissent sur l'espace de la fenêtre active. Les places de la
+  mémoire retiennent le rang de l'espace (`ws`) : à l'ouverture, celles de l'espace de la
+  fenêtre passent en premier, mais la fenêtre n'est jamais envoyée sur un autre espace.
 - **Chemins devenus invalides** : une zone coupée depuis renvoie à sa première moitié, une
   zone fusionnée à la zone qui la contient (`normalizePath`).
 - **Séparateur visé** par `Super+Maj+flèche` et `Super+Maj+P/I` : l'ancêtre le plus proche de

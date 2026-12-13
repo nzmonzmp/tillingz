@@ -81,26 +81,14 @@
 
     <!-- Réglages -->
     <key name="layouts" type="s">
-      <default>'{}'</default>
-      <summary>Disposition des zones, par connecteur</summary>
-      <description>JSON : connecteur → arbre. Un séparateur est {split: v (gauche / droite) ou h (haut / bas), ratio: part de a, a, b}, une zone est {}. Un écran absent a un séparateur dans le sens de sa coupure, au ratio de « ratios » (ou 0.5).</description>
+      <default>'[]'</default>
+      <summary>Disposition des zones, par espace de travail et par connecteur</summary>
+      <description>JSON : tableau indexé par espace de travail (0 = premier) de connecteur → arbre. La fin du tableau peut garder les dispositions d'espaces qui n'existent plus. L'ancien format (un seul objet connecteur → arbre) est copié sur chaque espace. Un séparateur est {split: v (gauche / droite) ou h (haut / bas), ratio: part de a, a, b}, une zone est {}. Un écran absent a un séparateur dans le sens de sa coupure, au ratio de « ratios » (ou 0.5).</description>
     </key>
     <key name="ratios" type="a{sd}">
       <default>{}</default>
       <summary>Ancien ratio du séparateur, par connecteur</summary>
       <description>Remplacé par « layouts ». Lu seulement pour un écran sans disposition enregistrée.</description>
-    </key>
-    <key name="ratio-limit-vertical" type="d">
-      <range min="0.05" max="0.45"/>
-      <default>0.25</default>
-      <summary>Limite du séparateur des écrans coupés en gauche / droite</summary>
-      <description>Part minimale de chaque zone : le ratio reste entre cette valeur et 1 moins cette valeur.</description>
-    </key>
-    <key name="ratio-limit-horizontal" type="d">
-      <range min="0.05" max="0.45"/>
-      <default>0.25</default>
-      <summary>Limite du séparateur des écrans coupés en haut / bas</summary>
-      <description>Part minimale de chaque zone : le ratio reste entre cette valeur et 1 moins cette valeur.</description>
     </key>
     <key name="step" type="d">
       <range min="0.01" max="0.25"/>
@@ -123,8 +111,8 @@
     </key>
     <key name="window-memory" type="s">
       <default>'{}'</default>
-      <summary>Zones mémorisées par application</summary>
-      <description>JSON : id d'application → {slots: [{connector, zone} ou null…], last: indice de la dernière place utilisée}. zone vaut first, second ou full.</description>
+      <summary>Zones et taille minimale mémorisées par application</summary>
+      <description>JSON : id d'application → {slots: [{connector, zone} ou null…], last: indice de la dernière place utilisée, min: {width, height} (facultatif, en pixels)}. zone est le chemin de la zone (a, b, ab…) ou full.</description>
     </key>
 
     <!-- Interne -->
