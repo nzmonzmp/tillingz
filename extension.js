@@ -1765,7 +1765,8 @@ export default class TillingzExtension extends Extension {
     // état, réapparaît, reçoit le focus et va à sa place (_restore).
     // Renvoie faux si la fenêtre n'est pas mesurée.
     _probeMinSize(win) {
-        if (!this._probes || this._probes.has(win) || !this._isManageable(win))
+        if (!this._probes || this._probes.has(win) || !this._isManageable(win) ||
+            win.is_fullscreen())
             return false;
         // Sans mémoire des fenêtres, rien n'est mesuré.
         if (!this._settings.get_boolean('remember-windows'))
@@ -1783,7 +1784,6 @@ export default class TillingzExtension extends Extension {
         const probe = {
             key,
             maximized: this._isMaximized(win),
-            fullscreen: win.is_fullscreen(),
             focused: global.display.focus_window === win,
             prevFocus: null,
             contents: actor.get_children().map(c => [c, c.opacity]),
@@ -1795,8 +1795,6 @@ export default class TillingzExtension extends Extension {
         };
         for (const [child] of probe.contents)
             child.opacity = 0;
-        if (probe.fullscreen)
-            win.unmake_fullscreen();
         if (win.get_maximized())
             win.unmaximize(Meta.MaximizeFlags.BOTH);
         probe.orig = rectOf(win.get_frame_rect());
@@ -1814,6 +1812,13 @@ export default class TillingzExtension extends Extension {
                     probe.contents.push([child, child.opacity]);
                     child.opacity = 0;
                 }
+            }
+            // Passée en plein écran pendant la mesure (un jeu) : la mesure
+            // s'arrête, la fenêtre est laissée à l'application.
+            if (win.is_fullscreen()) {
+                probe.timer = 0;
+                this._endProbe(win, 'fullscreen');
+                return GLib.SOURCE_REMOVE;
             }
             const frame = rectOf(win.get_frame_rect());
             probe.stable = probe.last && sameRect(frame, probe.last) ? probe.stable + 1 : 0;
@@ -1839,7 +1844,9 @@ export default class TillingzExtension extends Extension {
 
     // Fin de la mesure. `result` : le cadre stable (taille minimale), null
     // si la mesure n'a pas abouti, 'gone' si la fenêtre a disparu, 'stop' si
-    // l'extension s'arrête (la fenêtre reprend sa taille sans être rangée).
+    // l'extension s'arrête (la fenêtre reprend sa taille sans être rangée),
+    // 'fullscreen' si la fenêtre est passée en plein écran (elle n'est ni
+    // redimensionnée ni rangée).
     _endProbe(win, result) {
         const probe = this._probes?.get(win);
         if (!probe)
@@ -1866,25 +1873,26 @@ export default class TillingzExtension extends Extension {
             m[probe.key] = this._packMemory(mem);
             this._saveMemory(m);
         }
-        const o = probe.orig;
-        win.move_resize_frame(true, o.x, o.y, o.width, o.height);
-        if (probe.maximized)
-            win.maximize(Meta.MaximizeFlags.BOTH);
-        if (probe.fullscreen)
-            win.make_fullscreen();
+        if (result !== 'fullscreen') {
+            const o = probe.orig;
+            win.move_resize_frame(true, o.x, o.y, o.width, o.height);
+            if (probe.maximized)
+                win.maximize(Meta.MaximizeFlags.BOTH);
+        }
         // Le focus revient à la fenêtre, sauf si l'utilisateur l'a donné
         // ailleurs pendant la mesure.
         const focus = global.display.focus_window;
         if (probe.focused && (!focus || focus === probe.prevFocus || focus === win))
             win.activate(global.get_current_time());
-        if (result !== 'stop')
+        if (result !== 'stop' && result !== 'fullscreen')
             this._restore(win);
     }
 
     _restore(win) {
         if (!this._tracked || !this._settings.get_boolean('remember-windows'))
             return;
-        if (!this._isManageable(win) || this._tracked.has(win))
+        // Plein écran applicatif (un jeu) : laissé à l'application.
+        if (!this._isManageable(win) || this._tracked.has(win) || win.is_fullscreen())
             return;
         const key = this._appKey(win);
         if (!key)
@@ -1934,6 +1942,13 @@ export default class TillingzExtension extends Extension {
         const index = this._indexOf(entry.connector);
         if (index < 0 || entry.anim)
             return;
+        // Passée en plein écran d'elle-même juste après son ouverture (un
+        // jeu) : elle sort de la table et sa place est oubliée, au lieu de
+        // lui retirer le plein écran.
+        if (win.is_fullscreen()) {
+            this._release(win);
+            return;
+        }
         const mon = this._monitor(index);
         if (entry.zone === 'full') {
             if (!this._isMaximized(win) || win.get_monitor() !== index)

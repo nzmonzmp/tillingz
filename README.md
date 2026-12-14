@@ -148,7 +148,9 @@ Tous les raccourcis se changent dans les préférences.
   écran.
 - Une fenêtre en **plein écran applicatif** (un jeu, une vidéo, `F11`) ne passe pas par
   la grille : chaque direction l'envoie sur l'écran voisin, où elle reste en plein écran.
-  Cela vaut aussi pour les jeux dont la fenêtre n'est pas redimensionnable.
+  Cela vaut aussi pour les jeux dont la fenêtre n'est pas redimensionnable. Une fenêtre qui
+  s'ouvre en plein écran, ou y passe d'elle-même juste après, n'est ni mesurée ni rangée :
+  elle reste en plein écran et sa place retenue est oubliée.
 - `Super + J` passe la fenêtre en plein écran, puis la ramène à sa position précédente :
   dans sa zone si elle était rangée, à sa place et à sa taille d'avant si elle était libre.
 

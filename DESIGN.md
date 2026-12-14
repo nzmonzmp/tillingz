@@ -94,7 +94,11 @@ continue de marcher si les écrans changent.
   déplacement envoient la fenêtre sur l'écran voisin dans la direction
   (`get_monitor_neighbor_index`, puis `move_to_monitor`), sans zone ni grille affichée ;
   elle reste en plein écran et sort de la table de suivi. Cela vaut même pour une fenêtre
-  non gérable (taille fixe d'un jeu). Sans écran voisin, rien ne change.
+  non gérable (taille fixe d'un jeu). Sans écran voisin, rien ne change. Une fenêtre en
+  plein écran à son ouverture n'est ni mesurée ni rangée (`_probeMinSize`, `_restore`) ;
+  celle qui y passe pendant la mesure l'arrête (sans retour à sa taille d'avant), et celle
+  qui y passe pendant les vérifications d'après ouverture (`_enforce`) est libérée
+  (`_release`) au lieu de perdre son plein écran.
 - **Bascule plein écran / position précédente** (`toggle-full`, **Super + J**) : une
   fenêtre rangée passe en plein écran puis revient dans sa zone ; une fenêtre libre passe
   en plein écran puis revient libre, à la place et à la taille qu'elle avait (rectangle
