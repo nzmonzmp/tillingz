@@ -232,7 +232,7 @@ doivent être des clés GSettings (`as`) modifiables.
 | Raccourci | Utilisé par | Action proposée |
 |---|---|---|
 | `Super+L` | `org.gnome.settings-daemon.plugins.media-keys screensaver` (verrouillage) | ✅ **Fait le 2026-12-11** : verrouillage déplacé sur `['<Super>Escape']`. Super+L est libre. |
-| `Super+Échap` | `org.gnome.mutter.wayland.keybindings restore-shortcuts` | ✅ **Fait le 2026-12-11** : déplacé sur `['<Super><Shift>Escape']` pour libérer Super+Échap. |
+| `Super+Échap` | `org.gnome.mutter.wayland.keybindings restore-shortcuts` | **Retiré par `install.sh`** : Super+Échap est libéré, l'action n'a plus de raccourci. Sur la machine, il avait été déplacé à la main le 2026-12-11 sur `['<Super><Shift>Escape']`. |
 | `Super+M` | `org.gnome.shell.keybindings toggle-message-tray` (`['<Super>v','<Super>m']`) | Garder seulement `['<Super>v']` |
 | `Super+O` | `org.gnome.settings-daemon.plugins.media-keys rotate-video-lock-static` | Garder seulement `['XF86RotationLockToggle']` (inutile sur un poste fixe) |
 | `Super+H` | `org.gnome.desktop.wm.keybindings minimize` | Pas utilisé par tillingz, à laisser |
@@ -324,7 +324,7 @@ terminal capable de descendre bien plus bas.
   tableau du §2 avec deux zones par écran.
 - **Coupure de l'écran** (`orientation-overrides`) : elle fixe le sens de la racine.
 
-
+## 4. Implémentation (GNOME 46)
 
 - **Format** : extension ESM (GNOME ≥ 45). `metadata.json` avec `"shell-version": ["46"]`,
   `extension.js` qui exporte `default class extends Extension` avec `enable()` et `disable()`.
@@ -402,7 +402,6 @@ redimensionnement à la souris qui fait suivre la fenêtre voisine (le bonus du 
 5. Les ratios sont conservés après une déconnexion puis une reconnexion.
 6. Désactiver l'extension ne laisse ni raccourci ni signal actif, et `uninstall.sh`
    restaure les raccourcis GNOME d'origine.
-gnome-extensions enable tillingz@nzmonzmp.github.io
 
 ---
 
