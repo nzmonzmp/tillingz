@@ -14,6 +14,7 @@ géométrie des écrans et ne dépend pas de cette configuration.
 |---|---|
 | Distribution | Ubuntu 24.04 |
 | Shell | **GNOME Shell 46.0**, session **Wayland** |
+| Versions prises en charge | GNOME Shell 46 à 50 (Ubuntu 26.04) : un seul code, voir « Compatibilité 46 à 50 » au §4 |
 | Clavier système | xkb `fr` (AZERTY) |
 | Extensions actives | `ding@rastersoft.com`, `tiling-assistant@ubuntu.com`, `ubuntu-appindicators@ubuntu.com`, `ubuntu-dock@ubuntu.com` |
 | `org.gnome.mutter edge-tiling` | `false` |
@@ -356,6 +357,24 @@ terminal capable de descendre bien plus bas.
   entre fenêtres et les raccourcis.
 - **Hygiène** : `disable()` doit tout défaire (raccourcis, signaux, sources GLib), sinon
   l'extension sera refusée par extensions.gnome.org et laissera des fuites.
+
+### Compatibilité 46 à 50
+
+Un seul code pour toutes les versions : on teste la présence d'une méthode, pas le numéro
+de GNOME.
+- **Maximisation** (mutter 49) : `get_maximized()` est remplacé par `is_maximized()` (les
+  deux sens) et `get_maximize_flags()`. `maximize()` et `unmaximize()` ne prennent plus de
+  `Meta.MaximizeFlags`. Les fonctions `isMaximized`, `isMaximizedAny`, `maximize` et
+  `unmaximize` d'`extension.js` choisissent l'appel selon que `is_maximized` existe.
+- **`St.BoxLayout`** : `vertical` est déprécié depuis GNOME 48, et `orientation` n'existe
+  qu'à partir de 48. Les lignes des séparateurs sont donc un `St.Widget` avec un
+  `Clutter.BoxLayout`, qui a `orientation` dans toutes les versions.
+- Le reste de l'API utilisée (`Meta.Display`, `Meta.Window`, `Shell.Global`, signaux
+  `grab-op-*`, `get_monitor_for_connector`, `prefs.js` en libadwaita) n'a pas changé de 46
+  à 50. tillingz n'utilise rien de propre à X11.
+- **Essayé sur GNOME 46 seulement.** Sur GNOME 49 et 50, `--nested` n'existe plus : la
+  session sans écran ci-dessous reste valable, ou `gnome-shell --devkit --wayland` dans
+  une machine virtuelle Ubuntu 26.04.
 
 ### Tester sans casser la session
 

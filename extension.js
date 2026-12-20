@@ -82,6 +82,37 @@ const MONITOR_DIRECTIONS = {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// Maximisation, de GNOME 46 à 50. Mutter 49 a remplacé get_maximized() par
+// is_maximized() (les deux sens) et get_maximize_flags() ; maximize() et
+// unmaximize() n'y prennent plus d'argument. On suit la méthode présente, pas
+// le numéro de version.
+function isMaximized(win) {
+    return typeof win.is_maximized === 'function'
+        ? win.is_maximized()
+        : win.get_maximized() === Meta.MaximizeFlags.BOTH;
+}
+
+// Maximisée dans au moins un sens (en hauteur seule, par exemple).
+function isMaximizedAny(win) {
+    return typeof win.get_maximize_flags === 'function'
+        ? win.get_maximize_flags() !== 0
+        : win.get_maximized() !== 0;
+}
+
+function maximize(win) {
+    if (typeof win.is_maximized === 'function')
+        win.maximize();
+    else
+        win.maximize(Meta.MaximizeFlags.BOTH);
+}
+
+function unmaximize(win) {
+    if (typeof win.is_maximized === 'function')
+        win.unmaximize();
+    else
+        win.unmaximize(Meta.MaximizeFlags.BOTH);
+}
+
 function rectOf(r) {
     return {x: r.x, y: r.y, width: r.width, height: r.height};
 }
@@ -988,7 +1019,17 @@ export default class TillingzExtension extends Extension {
                     background-gradient-start: rgba(${r},${g},${b},${start});
                     background-gradient-end: rgba(${r},${g},${b},${end});`,
             });
-            const actor = new St.BoxLayout({vertical: split === 'h', reactive: false});
+            // Clutter.BoxLayout plutôt que St.BoxLayout : sa propriété
+            // `vertical` est dépréciée depuis GNOME 48, et `orientation`
+            // n'existe sur St.BoxLayout qu'à partir de 48.
+            const actor = new St.Widget({
+                reactive: false,
+                layout_manager: new Clutter.BoxLayout({
+                    orientation: split === 'h'
+                        ? Clutter.Orientation.VERTICAL
+                        : Clutter.Orientation.HORIZONTAL,
+                }),
+            });
             actor.add_child(half(0, 0.9));
             actor.add_child(half(0.9, 0));
             actor.set_position(from.x, from.y);
@@ -1228,7 +1269,7 @@ export default class TillingzExtension extends Extension {
     }
 
     _isMaximized(win) {
-        return win.get_maximized() === Meta.MaximizeFlags.BOTH;
+        return isMaximized(win);
     }
 
     _focused() {
@@ -1349,8 +1390,8 @@ export default class TillingzExtension extends Extension {
             win.unmake_fullscreen();
             animate = false;
         }
-        if (win.get_maximized()) {
-            win.unmaximize(Meta.MaximizeFlags.BOTH);
+        if (isMaximizedAny(win)) {
+            unmaximize(win);
             animate = false;
         }
         const from = rectOf(win.get_frame_rect());
@@ -1418,8 +1459,8 @@ export default class TillingzExtension extends Extension {
             }
             if (attempt + 1 < RETRY_DELAYS_MS.length) {
                 this._settle(win);
-                if (win.get_maximized())
-                    win.unmaximize(Meta.MaximizeFlags.BOTH);
+                if (isMaximizedAny(win))
+                    unmaximize(win);
                 win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
                 this._scheduleRetry(win, rect, attempt + 1, frame);
             } else if (previous && sameRect(frame, previous)) {
@@ -1476,7 +1517,7 @@ export default class TillingzExtension extends Extension {
     _observeSize(win) {
         const entry = this._tracked?.get(win);
         if (!entry || this._probes?.has(win) || win.minimized ||
-            win.get_maximized() || win.is_fullscreen())
+            isMaximizedAny(win) || win.is_fullscreen())
             return;
         const frame = rectOf(win.get_frame_rect());
         if (frame.width <= 1 || frame.height <= 1)
@@ -1539,7 +1580,7 @@ export default class TillingzExtension extends Extension {
         this._settle(win);
         if (win.get_monitor() !== mon.index)
             win.move_to_monitor(mon.index);
-        win.maximize(Meta.MaximizeFlags.BOTH);
+        maximize(win);
     }
 
     // Si la zone est plus petite que la taille minimale connue de la
@@ -1567,7 +1608,7 @@ export default class TillingzExtension extends Extension {
             }
             // Maximisée ou en plein écran par l'utilisateur depuis : on n'y
             // touche pas (_entry la libérera à la prochaine action).
-            if (entry.zone === 'full' || win.get_maximized() || win.is_fullscreen())
+            if (entry.zone === 'full' || isMaximizedAny(win) || win.is_fullscreen())
                 continue;
             const mon = this._monitor(index);
             const tree = this._layout(mon, this._wsOf(win));
@@ -1586,7 +1627,7 @@ export default class TillingzExtension extends Extension {
     _adoptWindows() {
         for (const actor of global.get_window_actors()) {
             const win = actor.get_meta_window();
-            if (!this._isManageable(win) || this._tracked.has(win) || win.get_maximized())
+            if (!this._isManageable(win) || this._tracked.has(win) || isMaximizedAny(win))
                 continue;
             const zones = this._allZones(this._wsOf(win));
             const frame = win.get_frame_rect();
@@ -1795,8 +1836,8 @@ export default class TillingzExtension extends Extension {
         };
         for (const [child] of probe.contents)
             child.opacity = 0;
-        if (win.get_maximized())
-            win.unmaximize(Meta.MaximizeFlags.BOTH);
+        if (isMaximizedAny(win))
+            unmaximize(win);
         probe.orig = rectOf(win.get_frame_rect());
         if (probe.focused) {
             probe.prevFocus = global.display.get_tab_list(Meta.TabList.NORMAL, null)
@@ -1877,7 +1918,7 @@ export default class TillingzExtension extends Extension {
             const o = probe.orig;
             win.move_resize_frame(true, o.x, o.y, o.width, o.height);
             if (probe.maximized)
-                win.maximize(Meta.MaximizeFlags.BOTH);
+                maximize(win);
         }
         // Le focus revient à la fenêtre, sauf si l'utilisateur l'a donné
         // ailleurs pendant la mesure.
@@ -1956,7 +1997,7 @@ export default class TillingzExtension extends Extension {
             return;
         }
         const rect = this._zoneRect(mon, entry.zone, this._wsOf(win));
-        if (win.get_maximized() || win.is_fullscreen() ||
+        if (isMaximizedAny(win) || win.is_fullscreen() ||
             !sameRect(win.get_frame_rect(), rect, ADOPT_TOLERANCE))
             this._place(win, rect);
     }
@@ -2098,7 +2139,7 @@ export default class TillingzExtension extends Extension {
             const rect = entry.freeRect;
             if (entry.prev == null && rect) {
                 this._release(win);
-                win.unmaximize(Meta.MaximizeFlags.BOTH);
+                unmaximize(win);
                 win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
                 return;
             }
@@ -2108,11 +2149,11 @@ export default class TillingzExtension extends Extension {
             const mon = this._monitor(this._indexOf(entry.connector));
             this._expand(win, mon, entry.zone);
         } else if (this._isMaximized(win)) {
-            win.unmaximize(Meta.MaximizeFlags.BOTH);
+            unmaximize(win);
         } else {
             const rect = rectOf(win.get_frame_rect());
-            if (win.get_maximized())
-                win.unmaximize(Meta.MaximizeFlags.BOTH);
+            if (isMaximizedAny(win))
+                unmaximize(win);
             this._expand(win, this._monitor(win.get_monitor()), null);
             this._tracked.get(win).freeRect = rect;
         }
@@ -2427,7 +2468,7 @@ export default class TillingzExtension extends Extension {
             this._showGridLive(mon, ws, tree);
         const zones = this._zones(mon, tree);
         for (const [w, e] of this._windowsOn(mon, ws)) {
-            if (w === win || w.minimized || w.get_maximized() || w.is_fullscreen())
+            if (w === win || w.minimized || isMaximizedAny(w) || w.is_fullscreen())
                 continue;
             const p = normalizePath(tree, e.zone);
             const rect = zones.find(z => z.path === p).rect;

@@ -22,7 +22,7 @@ pas reste une fenêtre GNOME ordinaire.
 
 | | |
 |---|---|
-| GNOME Shell | **46** (seule version déclarée dans `metadata.json`) |
+| GNOME Shell | **46 à 50** (déclarées dans `metadata.json`) ; essayée sur 46 seulement |
 | Session | testée sous **Wayland** (Ubuntu 24.04) ; X11 non testé |
 | Écrans | un ou plusieurs, de n'importe quelle taille ou orientation |
 
@@ -312,7 +312,7 @@ dans un GNOME Shell sans écran, sans toucher à la session en cours, sont dans
 
 | Fichier | Rôle |
 |---|---|
-| `metadata.json`, `extension.js` | l'extension (module ESM, GNOME 46) |
+| `metadata.json`, `extension.js` | l'extension (module ESM, GNOME 46 à 50) |
 | `prefs.js` | fenêtre de préférences (libadwaita) |
 | `schemas/…gschema.xml` | réglages et raccourcis |
 | `install.sh`, `uninstall.sh` | installation, raccourcis en conflit, restauration |
