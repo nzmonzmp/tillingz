@@ -2539,12 +2539,13 @@ export default class TillingzExtension extends Extension {
             this._placeZone(win, target.mon, target.path);
     }
 
-    // Fenêtre du carrousel : ↑ fait passer la suivante devant, ↓ la
-    // précédente ; ← → l'envoient dans la zone la plus proche de l'écran
+    // Fenêtre du carrousel : ↓ (Super+L) fait passer la suivante devant, ↑
+    // (Super+O) la précédente (sens inversé à la demande de l'utilisateur,
+    // 2026-12-29) ; ← → l'envoient dans la zone la plus proche de l'écran
     // voisin dans cette direction, où elle quitte le cercle.
     _moveCarousel(win, dir) {
         if (dir === 'up' || dir === 'down') {
-            this._carousel.rotate(dir === 'up' ? 1 : -1);
+            this._carousel.rotate(dir === 'up' ? -1 : 1);
             return false;
         }
         const index = win.get_monitor();

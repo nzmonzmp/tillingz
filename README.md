@@ -244,8 +244,8 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 
 | Action | Raccourci |
 |---|---|
-| La suivante passe devant | `Super + O` (↑) |
-| La précédente passe devant | `Super + L` (↓) |
+| La suivante passe devant | `Super + L` (↓) |
+| La précédente passe devant | `Super + O` (↑) |
 | Plein écran ↔ cercle (fenêtre de devant) | `Super + J` |
 | Sortir la fenêtre de devant vers l'écran voisin | `Super + K` / `Super + M` (← / →) |
 | Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
@@ -260,7 +260,7 @@ une application en plein écran), `Super + O` / `Super + L` font aussi tourner.
 
 Cliquer une fenêtre du cercle la fait passer devant, mais rien ne l'exige : le clavier suffit.
 Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi devant, et une
-fenêtre qui s'ouvre sur cet écran arrive devant, juste après l'ancienne : `Super + L` y ramène.
+fenêtre qui s'ouvre sur cet écran arrive devant, juste après l'ancienne : `Super + O` y ramène.
 Couper le carrousel rend toutes les fenêtres visibles, à leur place de devant.
 
 **Jumeaux** : `Super + I`, qui coupe une zone en gauche / droite ailleurs, soude sur cet écran

@@ -569,9 +569,11 @@ dynamique ».
   l'application. On ne pourrait que l'ajouter et le retirer selon la fenêtre active ; même
   ainsi, la fenêtre de devant (Firefox, VS Code, un terminal) perdrait son changement
   d'onglet, justement là où on travaille.
-- **Tourner : `Super+O` (↑, la suivante) et `Super+L` (↓, la précédente)**, les raccourcis
+- **Tourner : `Super+L` (↓, la suivante) et `Super+O` (↑, la précédente)** (sens inversé
+  le 2026-12-29 à la demande de nzmonzmp : « je voudrais inverser super+o/l » ; d'abord
+  `Super+O` la suivante), les raccourcis
   « fenêtre vers la zone du haut / du bas » de tillingz. L'écran du carrousel n'a pas de
-  zones : ↑ ↓ y sont libres et deviennent « vers le fond / vers soi » ; ← → gardent leur
+  zones : ↑ ↓ y sont libres et font tourner le cercle (↓ la suivante, ↑ la précédente) ; ← → gardent leur
   sens, passer d'un écran à l'autre (sortir la fenêtre de devant du cercle, ou y faire
   entrer une fenêtre). Sur le Corne : pouce gauche sur Super, annulaire droit sur `O`
   (rangée du haut) ou `L` (rangée de repos), sur la couche de base, sans changer de couche :
@@ -633,12 +635,12 @@ dynamique ».
    entièrement visible. Avec 6 fenêtres, la 6ᵉ est au fond, sans fenêtre générique.
    Petits nombres : 2 fenêtres, devant et la voisine de droite ; 3, devant et les deux
    voisines ; 4, plus l'intermédiaire de droite ; 5, plus celle de gauche.
-2. `Super+O` fait passer la suivante devant, `Super+L` la précédente ; le cercle tourne.
-3. `Super+J` maximise la fenêtre de devant et retire le cercle ; `Super+O` y amène la
+2. `Super+L` fait passer la suivante devant, `Super+O` la précédente ; le cercle tourne.
+3. `Super+J` maximise la fenêtre de devant et retire le cercle ; `Super+L` y amène la
    suivante en plein écran ; `Super+J` revient au cercle.
 4. Un clic sur un clone (voisine ou fond) fait passer sa fenêtre devant. Un clic sur la
    fenêtre générique fait passer devant la première fenêtre qu'elle contient ; après
-   `Super+O` puis `Super+L`, elle contient de nouveau les mêmes fenêtres. Fermer des
+   `Super+L` puis `Super+O`, elle contient de nouveau les mêmes fenêtres. Fermer des
    fenêtres jusqu'à 6 retire la fenêtre générique et dessine les 6.
 5. `Super+K` / `Super+M` vers l'écran portrait sort la fenêtre de devant du cercle et la
    range dans une zone ; la direction opposée l'y fait revenir, devant, même quand elle
@@ -686,15 +688,15 @@ dynamique ».
     `gjs -m tests/carousel-geometry.js` passe (géométrie seule, sans GNOME Shell).
 21. Jumeaux, 6 fenêtres dont une en plein écran, agrandissement 1,4 : `Super+I` met la
     fenêtre de devant et la suivante côte à côte dans la place de devant (840 + 840 × 895) ;
-    `Super+O` fait passer la suivante devant, les jumeaux sont une miniature des deux en
-    voisine de gauche ; `Super+L` les ramène devant ; cinq `Super+Maj+M` portent le
+    `Super+L` fait passer la suivante devant, les jumeaux sont une miniature des deux en
+    voisine de gauche ; `Super+O` les ramène devant ; cinq `Super+Maj+M` portent le
     séparateur à 0,55 (924 | 756), `Super+U` à 0,5 ; `Super+J` met la fenêtre active en plein
     écran, l'autre cachée, puis rend les jumeaux ; `Super+I` les sépare. Journal sans
     erreur. Géométrie et regroupement testés par `gjs -m tests/carousel-geometry.js`.
 22. Fenêtre en plein écran (un compteur qui change chaque seconde) dans le cercle de 5
-    fenêtres : devant, `Super+O` la fait passer en voisine, où elle est une image fixe (le
+    fenêtres : devant, `Super+L` la fait passer en voisine, où elle est une image fixe (le
     compteur ne bouge plus, les autres restent des clones vivants) ; un clic sur l'image la
-    ramène devant, en plein écran ; `Super+L` aussi ; `Super+J` la sort du plein écran à la
+    ramène devant, en plein écran ; `Super+O` aussi ; `Super+J` la sort du plein écran à la
     place de devant (1680 × 895), `Super+J` l'y remet. Journal sans erreur.
 
 ## 4. Implémentation (GNOME 46)
