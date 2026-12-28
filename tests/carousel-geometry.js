@@ -9,7 +9,7 @@
 
 import System from 'system';
 
-import {carouselGeometry} from '../carousel-geometry.js';
+import {carouselGeometry, splitGeometry, splitRatioFrom} from '../carousel-geometry.js';
 
 const wa = {x: 0, y: 0, width: 1920, height: 1080};
 let failed = 0;
@@ -77,6 +77,31 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
     const small = carouselGeometry(wa, 1200, 0.7, 0.36, 3, 0.5);
     check('agrandissement sous 1 ignoré', small.front.width === 1200 &&
         small.front.height === 756, small.front);
+}
+
+// Vue à deux fenêtres : séparateur vertical à `ratio`, `gap` comme les zones.
+{
+    const s = splitGeometry(wa, 0.5);
+    check('deux moitiés sans espace', JSON.stringify(s.left) ===
+        JSON.stringify({x: 0, y: 0, width: 960, height: 1080}) &&
+        JSON.stringify(s.right) === JSON.stringify({x: 960, y: 0, width: 960, height: 1080}), s);
+    const g = splitGeometry({x: 100, y: 30, width: 1920, height: 1050}, 0.6, 10);
+    check('espace : 10 au bord, 5 + 5 au séparateur',
+        g.cut === 1252 && g.left.x === 110 && g.left.x + g.left.width === 1247 &&
+        g.right.x === 1257 && g.right.x + g.right.width === 2010 && g.left.y === 40 &&
+        g.left.height === 1030, g);
+    check('part bornée à 0,1 – 0,9', splitGeometry(wa, 0.99).cut === 1728 &&
+        splitGeometry(wa, 0).cut === 192, [splitGeometry(wa, 0.99).cut, splitGeometry(wa, 0).cut]);
+    // Redimensionnement à la souris par le bord du séparateur.
+    const L = s.left, R = s.right;
+    check('gauche élargie à droite : le séparateur suit',
+        splitRatioFrom(wa, 0, 0, L, {...L, width: 1152}) === 0.6, null);
+    check('droite élargie à gauche : le séparateur suit',
+        splitRatioFrom(wa, 0, 1, R, {...R, x: 768, width: 1152}) === 0.4, null);
+    check('fenêtre déplacée sans changer de taille : rien',
+        splitRatioFrom(wa, 0, 0, L, {...L, x: 40}) === null, null);
+    check('gauche redimensionnée par son bord gauche : rien',
+        splitRatioFrom(wa, 0, 0, L, {...L, x: 100, width: 860}) === null, null);
 }
 
 if (failed) {

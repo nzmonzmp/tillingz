@@ -52,7 +52,7 @@
     </key>
     <key name="split-vertical" type="as">
       <default><![CDATA[['<Super>i']]]></default>
-      <summary>Couper la zone active en gauche / droite</summary>
+      <summary>Couper la zone active en gauche / droite ; sur l'écran du carrousel, basculer cercle ↔ deux fenêtres côte à côte</summary>
     </key>
     <key name="split-horizontal" type="as">
       <default><![CDATA[['<Super>p']]]></default>
@@ -60,7 +60,7 @@
     </key>
     <key name="unsplit-vertical" type="as">
       <default><![CDATA[['<Super><Shift>i']]]></default>
-      <summary>Retirer le séparateur vertical le plus proche de la zone active</summary>
+      <summary>Retirer le séparateur vertical le plus proche de la zone active ; sur l'écran du carrousel, revenir au cercle</summary>
     </key>
     <key name="unsplit-horizontal" type="as">
       <default><![CDATA[['<Super><Shift>p']]]></default>
@@ -172,6 +172,12 @@
       <default>1</default>
       <summary>Agrandissement de la fenêtre de devant</summary>
       <description>1 : la largeur de l'écran portrait et la hauteur réglée. 1.4 : 40 % de plus en largeur et en hauteur, borné à l'écran ; la hauteur s'arrête là où les voisines restent visibles à moitié au-dessus de la fenêtre de devant.</description>
+    </key>
+    <key name="carousel-split-ratio" type="d">
+      <range min="0.1" max="0.9"/>
+      <default>0.5</default>
+      <summary>Place du séparateur de la vue à deux fenêtres du carrousel, en part de la largeur</summary>
+      <description>Super+I (split-vertical) bascule, sur l'écran du carrousel, entre le cercle et deux fenêtres côte à côte (celle de devant à gauche, la suivante à droite). Super+Maj+K/M déplacent le séparateur d'un pas (step), Super+U le remet au milieu ; un redimensionnement à la souris par le bord du séparateur le déplace aussi.</description>
     </key>
     <key name="carousel-neighbor-width" type="d">
       <range min="0.34" max="0.5"/>

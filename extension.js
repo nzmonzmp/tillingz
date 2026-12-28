@@ -562,10 +562,20 @@ export default class TillingzExtension extends Extension {
                 return false;
             },
         };
-        // Sans objet sur l'écran du carrousel, qui n'a pas de zones.
+        // Sans objet sur l'écran du carrousel, qui n'a pas de zones, sauf
+        // ceux de la vue à deux fenêtres : coupure verticale (Super+I) pour
+        // y entrer ou en sortir, Super+Maj+I pour en sortir, séparateur
+        // vertical (Super+Maj+K/M) et Super+U pour le remettre au milieu.
         const gridOnly = new Set(['separator-up', 'separator-left', 'separator-down',
             'separator-right', 'ratio-reset', 'show-grid', 'split-vertical',
             'split-horizontal', 'unsplit-vertical', 'unsplit-horizontal']);
+        const inCarousel = {
+            'split-vertical': c => c.toggleSplit(),
+            'unsplit-vertical': c => c.leaveSplit(),
+            'separator-left': c => c.splitting && c.moveSplit(-1),
+            'separator-right': c => c.splitting && c.moveSplit(1),
+            'ratio-reset': c => c.splitting && c.resetSplit(),
+        };
         for (const [name, handler] of Object.entries(actions)) {
             Main.wm.addKeybinding(name, this._settings,
                 Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => {
@@ -574,8 +584,10 @@ export default class TillingzExtension extends Extension {
                     if (global.display.focus_window)
                         this._unwatchTitle(global.display.focus_window);
                     if (gridOnly.has(name) &&
-                        this._carousel?.isMember(global.display.focus_window))
+                        this._carousel?.isMember(global.display.focus_window)) {
+                        inCarousel[name]?.(this._carousel);
                         return;
+                    }
                     // false : action faite hors de la grille, qu'on n'affiche pas.
                     if (handler() !== false)
                         this._holdGrid();

@@ -249,6 +249,8 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 | Plein écran ↔ cercle (fenêtre de devant) | `Super + J` |
 | Sortir la fenêtre de devant vers l'écran voisin | `Super + K` / `Super + M` (← / →) |
 | Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
+| Deux fenêtres côte à côte ↔ cercle | `Super + I` (`Super + Maj + I` revient au cercle) |
+| Déplacer le séparateur des deux fenêtres | `Super + Maj + K` / `Super + Maj + M` ; `Super + U` au milieu |
 | Activer / couper le carrousel | `Super + C` |
 
 Ce sont les raccourcis habituels de tillingz, qui changent de sens sur cet écran sans
@@ -260,6 +262,14 @@ Cliquer une fenêtre du cercle la fait passer devant, mais rien ne l'exige : le 
 Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi devant, et une
 fenêtre qui s'ouvre sur cet écran arrive devant, juste après l'ancienne : `Super + L` y ramène.
 Couper le carrousel rend toutes les fenêtres visibles, à leur place de devant.
+
+**Deux fenêtres côte à côte** : `Super + I`, qui coupe une zone en gauche / droite ailleurs,
+met sur cet écran la fenêtre de devant à gauche et la suivante du cercle à droite, sur toute
+la hauteur, séparées par un séparateur vertical ; les autres attendent, cachées. Le séparateur
+se déplace au clavier comme celui des zones, ou à la souris en redimensionnant l'une des deux
+fenêtres par ce bord ; sa place est retenue (`carousel-split-ratio`). `Super + O` / `Super + L`
+remplacent la fenêtre active par la suivante / la précédente du cercle. `Super + I` revient au
+cercle.
 
 **Fenêtres trop grandes et plein écran.** Seule la fenêtre de devant est montrée telle
 quelle ; les autres sont des aperçus vivants, réduits pour tenir entiers dans leur place,

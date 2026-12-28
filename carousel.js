@@ -17,7 +17,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
-import {carouselGeometry} from './carousel-geometry.js';
+import {carouselGeometry, splitGeometry, splitRatioFrom} from './carousel-geometry.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -58,6 +58,9 @@ export class Carousel {
         this._memEntries = new Map(); // fenêtre → place dans la mémoire des fenêtres
         this._signals = [];
         this._full = false;
+        this._split = false; // vue à deux fenêtres
+        this._pair = null; // [gauche, droite] de la vue à deux fenêtres
+        this._pairSide = 0; // côté de la fenêtre active dans la paire
         this._grabbing = false;
         this._syncId = 0;
         this._recheckId = 0;
@@ -76,8 +79,9 @@ export class Carousel {
             if (win)
                 this._dragged.add(win);
         });
-        on(global.display, 'grab-op-end', () => {
+        on(global.display, 'grab-op-end', (display, win) => {
             this._grabbing = false;
+            this._learnSplit(win);
             this.queueSync();
         });
         on(global.workspace_manager, 'active-workspace-changed', queue);
@@ -87,7 +91,7 @@ export class Carousel {
             queue();
         });
         for (const key of ['carousel-enabled', 'carousel-monitor', 'carousel-front-height',
-            'carousel-front-scale', 'carousel-neighbor-width'])
+            'carousel-front-scale', 'carousel-neighbor-width', 'carousel-split-ratio', 'gap'])
             on(this._settings, `changed::${key}`, queue);
         this.queueSync();
     }
@@ -110,6 +114,8 @@ export class Carousel {
         this._asked = null;
         this._givenUp = null;
         this._memEntries = null;
+        this._pair = null;
+        this._split = false;
         this._settings = null;
     }
 
@@ -220,19 +226,108 @@ export class Carousel {
 
     // Fait tourner le cercle : `step` = 1, la suivante passe devant ; -1, la
     // précédente.
+    // Dans la vue à deux fenêtres, la fenêtre active est remplacée par la
+    // suivante (ou la précédente) du cercle ; l'autre reste.
     rotate(step) {
         const {members, front} = this._members();
-        if (members.length < 2)
+        const other = this._splitOn(members) ? this._pair?.find(w => w !== front) : null;
+        const ring = members.filter(w => w !== other);
+        if (ring.length < 2)
             return;
-        const i = members.indexOf(front);
-        const n = members.length;
-        members[((i + step) % n + n) % n].activate(global.get_current_time());
+        const i = ring.indexOf(front);
+        const n = ring.length;
+        ring[((i + step) % n + n) % n].activate(global.get_current_time());
     }
 
     // Bascule plein écran ↔ cercle.
     toggleFull() {
         this._full = !this._full;
+        if (this._full)
+            this._split = false;
         this._safeSync();
+    }
+
+    // Bascule vue à deux fenêtres ↔ cercle : la fenêtre de devant à gauche,
+    // la suivante du cercle à droite, séparées par un séparateur vertical
+    // (carousel-split-ratio). Rien avec une seule fenêtre.
+    toggleSplit() {
+        if (!this._split && this._members().members.length < 2)
+            return;
+        this._split = !this._split;
+        this._full = false;
+        this._pair = null;
+        this._safeSync();
+    }
+
+    leaveSplit() {
+        if (!this._split)
+            return;
+        this._split = false;
+        this._pair = null;
+        this._safeSync();
+    }
+
+    get splitting() {
+        return this._split;
+    }
+
+    // Déplace le séparateur de la vue à deux fenêtres d'un pas (`step`).
+    moveSplit(sign) {
+        const step = this._settings.get_double('step');
+        const r = this._settings.get_double('carousel-split-ratio') + sign * step;
+        this._settings.set_double('carousel-split-ratio',
+            Math.round(clamp(r, 0.1, 0.9) * 1000) / 1000);
+    }
+
+    resetSplit() {
+        this._settings.reset('carousel-split-ratio');
+    }
+
+    _splitOn(members) {
+        return this._split && !this._full && members.length >= 2;
+    }
+
+    _splitGeometry(wa) {
+        return splitGeometry(wa, this._settings.get_double('carousel-split-ratio'),
+            this._ext._settings.get_int('gap'));
+    }
+
+    // Une fenêtre de la paire redimensionnée à la souris par le bord du
+    // séparateur : le séparateur suit, et l'autre fenêtre avec lui.
+    _learnSplit(win) {
+        if (!this._split || !win || !this._pair?.includes(win) || this._index < 0)
+            return;
+        const wa = this._ext._monitor(this._index).workArea;
+        const geo = this._splitGeometry(wa);
+        const side = this._pair.indexOf(win);
+        const r = splitRatioFrom(wa, this._ext._settings.get_int('gap'), side,
+            side === 0 ? geo.left : geo.right, win.get_frame_rect());
+        if (r !== null) {
+            this._asked.delete(win);
+            this._settings.set_double('carousel-split-ratio', r);
+        }
+    }
+
+    // Paire de la vue à deux fenêtres : gardée tant que ses deux fenêtres
+    // sont là ; une fenêtre active hors de la paire prend la place de celle
+    // qui était active ; une place vide prend la suivante du cercle.
+    _pairFor(members, front) {
+        let [left, right] = (this._pair ?? [null, null])
+            .map(w => members.includes(w) ? w : null);
+        if (front !== left && front !== right) {
+            if (this._pairSide === 1 && left)
+                right = front;
+            else
+                left = front;
+        }
+        const after = w => members[(members.indexOf(w) + 1) % members.length];
+        if (!right || right === left)
+            right = after(left);
+        if (!left)
+            left = members.find(w => w !== right);
+        this._pairSide = front === right ? 1 : 0;
+        this._pair = [left, right];
+        return this._pair;
     }
 
     // _sync sous garde : une erreur (fenêtre en cours de destruction…) ne
@@ -380,6 +475,30 @@ export class Carousel {
 
         // Fenêtre de devant : réelle, visible, au premier plan. Si elle
         // arrive du cercle, elle part de la place de son clone.
+        if (this._splitOn(members)) {
+            // Vue à deux fenêtres : la paire côte à côte, les autres cachées
+            // derrière, sans clone.
+            const [left, right] = this._pairFor(members, front);
+            const sg = this._splitGeometry(wa);
+            for (const [w, r] of [[left, sg.left], [right, sg.right]]) {
+                this._show(w);
+                if (!w.is_fullscreen())
+                    this._placeReal(w, r, false);
+            }
+            for (const w of ring.filter(x => x !== left && x !== right)) {
+                if (!w.is_fullscreen())
+                    this._placeReal(w, this._fit(w, geo.front, wa), false);
+                this._hide(w);
+            }
+            this._clearClones();
+            this._lastFront.set(ws, front);
+            this._queueRecheck();
+            return;
+        }
+        if (this._split && members.length < 2)
+            this._split = false;
+        this._pair = null;
+
         const clone = this._clones.get(front);
         this._show(front);
         if (front !== prevFront && !this._full) {
@@ -419,11 +538,14 @@ export class Carousel {
             this._updateClones(ring, geo, wa);
         this._lastFront.set(ws, front);
         this._restack();
+        this._queueRecheck();
+    }
 
-        // Revérification tant qu'un cadre demandé n'est pas obtenu : sous
-        // Wayland, une application peut ignorer le premier changement de
-        // taille, et une taille minimale s'apprend ainsi (_placeReal). Le
-        // reste passe par des signaux (taille, visibilité, focus, écran).
+    // Revérification tant qu'un cadre demandé n'est pas obtenu : sous
+    // Wayland, une application peut ignorer le premier changement de
+    // taille, et une taille minimale s'apprend ainsi (_placeReal). Le
+    // reste passe par des signaux (taille, visibilité, focus, écran).
+    _queueRecheck() {
         if (!this._recheckId && this._asked.size > 0) {
             this._recheckId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RECHECK_MS, () => {
                 this._recheckId = 0;
@@ -841,5 +963,7 @@ export class Carousel {
             }
         }
         this._full = false;
+        this._split = false;
+        this._pair = null;
     }
 }

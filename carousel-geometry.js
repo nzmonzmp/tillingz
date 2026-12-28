@@ -118,3 +118,40 @@ export function carouselGeometry(wa, frontWidth, heightRatio, neighborWidth, n, 
     }
     return {front, vanish, slots, more};
 }
+
+// Vue à deux fenêtres du carrousel : deux fenêtres côte à côte sur toute la
+// zone de travail, de part et d'autre d'un séparateur vertical placé à
+// `ratio` de la largeur (borné de 0,1 à 0,9). `gap` comme pour les zones :
+// entier contre le bord de la zone de travail, moitié de chaque côté du
+// séparateur. Renvoie {left, right, cut}, cut étant l'abscisse du séparateur.
+export function splitGeometry(wa, ratio, gap = 0) {
+    const g = Math.max(0, gap);
+    const cut = Math.round(wa.x + wa.width * clamp(ratio, 0.1, 0.9));
+    const y = wa.y + g, height = wa.height - 2 * g;
+    return {
+        cut,
+        left: {x: wa.x + g, y, width: cut - Math.floor(g / 2) - wa.x - g, height},
+        right: {x: cut + Math.ceil(g / 2), y,
+            width: wa.x + wa.width - g - cut - Math.ceil(g / 2), height},
+    };
+}
+
+// Part du séparateur déduite d'un cadre redimensionné à la souris :
+// fenêtre de gauche (`side` 0) dont le bord droit a bougé, ou de droite
+// (`side` 1) dont le bord gauche a bougé. null si ce n'est pas le bord du
+// séparateur qui a bougé (fenêtre déplacée, ou redimensionnée par un autre
+// bord). Arrondie au millième, bornée de 0,1 à 0,9.
+export function splitRatioFrom(wa, gap, side, placed, frame) {
+    const g = Math.max(0, gap);
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    if (near(frame.width, placed.width))
+        return null;
+    let cut;
+    if (side === 0 && near(frame.x, placed.x))
+        cut = frame.x + frame.width + Math.floor(g / 2);
+    else if (side === 1 && near(frame.x + frame.width, placed.x + placed.width))
+        cut = frame.x - Math.ceil(g / 2);
+    else
+        return null;
+    return Math.round(clamp((cut - wa.x) / wa.width, 0.1, 0.9) * 1000) / 1000;
+}
