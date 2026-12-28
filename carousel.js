@@ -37,6 +37,8 @@ const INTER_OUT = 0.25;
 const RECHECK_MS = 400;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const sameRect = (p, q) => Math.abs(p.x - q.x) <= 1 && Math.abs(p.y - q.y) <= 1 &&
+    Math.abs(p.width - q.width) <= 1 && Math.abs(p.height - q.height) <= 1;
 
 // Géométrie du carrousel, sans dépendance à GNOME (testable seule).
 // - wa : zone de travail de l'écran {x, y, width, height} ;
@@ -145,6 +147,8 @@ export class Carousel {
         this._hidden = new Set(); // fenêtres rendues transparentes
         this._seen = new Map(); // fenêtre du cercle → écran au dernier placement
         this._dragged = new Set(); // fenêtres déplacées à la souris
+        this._mins = new Map(); // fenêtre → taille minimale apprise ici
+        this._asked = new Map(); // fenêtre → {rect, at} : dernier cadre demandé
         this._signals = [];
         this._full = false;
         this._grabbing = false;
@@ -191,6 +195,8 @@ export class Carousel {
         this._lastFront = null;
         this._seen = null;
         this._dragged = null;
+        this._mins = null;
+        this._asked = null;
         this._settings = null;
     }
 
@@ -225,8 +231,56 @@ export class Carousel {
 
     // Fenêtre qui fait (ou va faire) partie du cercle.
     isMember(win) {
-        return Boolean(win) && this._ext._isManageable(win) && !win.is_fullscreen() &&
-            this.owns(win.get_monitor());
+        return this._inRing(win) && !win.is_fullscreen();
+    }
+
+    // Fenêtre du cercle, plein écran compris : une fenêtre en plein écran
+    // (jeu, F11) y prend sa place comme les autres ; derrière, elle n'est
+    // qu'un aperçu réduit, et elle n'est jamais redimensionnée.
+    _inRing(win) {
+        if (!win || !this.owns(win.get_monitor()))
+            return false;
+        // Comme _isManageable, sans exiger qu'elle soit redimensionnable ou
+        // maximisable : une fenêtre en plein écran ne l'est pas, ni une
+        // fenêtre plus grande que l'écran.
+        return win.get_window_type() === Meta.WindowType.NORMAL && !win.get_transient_for() &&
+            !win.is_attached_dialog() && !win.is_skip_taskbar();
+    }
+
+    // Taille minimale connue d'une fenêtre : mesurée à l'ouverture par
+    // tillingz, retenue pour son application, ou apprise ici (la fenêtre a
+    // refusé le cadre demandé).
+    _minOf(win) {
+        const ext = this._ext;
+        const key = ext._appKey(win);
+        let mem = {};
+        try {
+            mem = key ? ext._appMemory(ext._memory(), key).min ?? {} : {};
+        } catch {}
+        const all = [mem, ext._probed?.get(win) ?? {}, this._mins.get(win) ?? {}];
+        return {
+            width: Math.max(0, ...all.map(m => m.width ?? 0)),
+            height: Math.max(0, ...all.map(m => m.height ?? 0)),
+        };
+    }
+
+    // Cadre réel d'une fenêtre pour la place de devant : la place, agrandie
+    // à sa taille minimale (centrée, posée en bas, dans la zone de travail).
+    // Une taille minimale plus grande que la zone de travail ne peut pas y
+    // tenir : la fenêtre part alors du bord haut (ou gauche) et dépasse le
+    // moins possible. Elle n'est pas maximisée : mutter la dirait alors ni
+    // redimensionnable ni maximisable, et elle ne reviendrait plus à sa place.
+    _fit(win, rect, wa) {
+        const min = this._minOf(win);
+        const width = Math.max(Math.min(wa.width, Math.max(rect.width, min.width)), min.width);
+        const height = Math.max(Math.min(wa.height, Math.max(rect.height, min.height)), min.height);
+        return {
+            x: width > wa.width ? wa.x : Math.round(clamp(rect.x + (rect.width - width) / 2,
+                wa.x, wa.x + wa.width - width)),
+            y: height > wa.height ? wa.y : wa.y + wa.height - height,
+            width,
+            height,
+        };
     }
 
     // Largeur de la fenêtre de devant : celle de l'écran portrait (le plus
@@ -308,7 +362,7 @@ export class Carousel {
         const ext = this._ext;
         const pending = w => ext._probes?.has(w) ||
             ext._pendingFrames?.has(w.get_compositor_private());
-        const wins = ws.list_windows().filter(w => this.isMember(w) && !w.minimized &&
+        const wins = ws.list_windows().filter(w => this._inRing(w) && !w.minimized &&
             !pending(w) && !ext._tracked?.has(w));
         this._order = this._order.filter(w => w.get_compositor_private());
         const mru = global.display.get_tab_list(Meta.TabList.NORMAL, ws);
@@ -396,12 +450,18 @@ export class Carousel {
                     this._flyIn(front, mx - (f.x - actor.x) * sc, my - (f.y - actor.y) * sc, sc);
             }
         }
-        this._placeReal(front, geo.front, this._full);
+        // En plein écran (jeu, F11), elle reste telle que l'application l'a
+        // mise ; trop grande pour la place de devant, elle est agrandie à sa
+        // taille minimale (_fit).
+        if (!front.is_fullscreen()) {
+            this._placeReal(front, this._fit(front, geo.front, wa), this._full);
+        }
 
-        // Fenêtres de fond : derrière celle de devant, au même cadre,
-        // cachées ; leurs clones sont sur le cercle.
+        // Fenêtres de fond : derrière celle de devant, cachées ; leurs
+        // clones, réduits pour tenir dans leur place, sont sur le cercle.
         for (const w of ring) {
-            this._placeReal(w, geo.front, false);
+            if (!w.is_fullscreen())
+                this._placeReal(w, this._fit(w, geo.front, wa), false);
             this._hide(w);
             const actor = w.get_compositor_private();
             if (actor?.visible)
@@ -459,9 +519,29 @@ export class Carousel {
         if (isMaximizedAny(win))
             unmaximize(win);
         const f = win.get_frame_rect();
+        // Même cadre demandé depuis RECHECK_MS, et la fenêtre reste plus
+        // grande : c'est sa taille minimale, retenue pour la suite.
+        const asked = this._asked.get(win);
+        const now = GLib.get_monotonic_time();
+        if (asked && sameRect(asked.rect, rect) && now - asked.at >= RECHECK_MS * 1000 &&
+            (f.width > rect.width + 1 || f.height > rect.height + 1)) {
+            const m = this._mins.get(win) ?? {};
+            this._mins.set(win, {
+                width: Math.max(m.width ?? 0, f.width > rect.width + 1 ? f.width : 0),
+                height: Math.max(m.height ?? 0, f.height > rect.height + 1 ? f.height : 0),
+            });
+            this._asked.delete(win);
+            this.queueSync();
+            return;
+        }
         if (Math.abs(f.x - rect.x) > 1 || Math.abs(f.y - rect.y) > 1 ||
-            Math.abs(f.width - rect.width) > 1 || Math.abs(f.height - rect.height) > 1)
+            Math.abs(f.width - rect.width) > 1 || Math.abs(f.height - rect.height) > 1) {
+            if (!asked || !sameRect(asked.rect, rect))
+                this._asked.set(win, {rect: {...rect}, at: now});
             win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
+        } else {
+            this._asked.delete(win);
+        }
     }
 
     // Une fenêtre de fond est cachée (acteur masqué), pas seulement
@@ -545,11 +625,15 @@ export class Carousel {
             const f = w.get_frame_rect();
             // Le clone reproduit l'acteur entier (ombres comprises) : on le
             // décale pour que le cadre de la fenêtre tombe sur sa place.
+            // Réduit pour tenir entier dans sa place (une fenêtre plus
+            // grande que la place de devant, ou en plein écran, a d'autres
+            // proportions), centré dedans.
             const place = rect => {
-                const sc = rect.width / Math.max(1, f.width);
+                const sc = Math.min(rect.width / Math.max(1, f.width),
+                    rect.height / Math.max(1, f.height));
                 return {
-                    x: rect.x - (f.x - actor.x) * sc - wa.x,
-                    y: rect.y - (f.y - actor.y) * sc - wa.y,
+                    x: rect.x + (rect.width - f.width * sc) / 2 - (f.x - actor.x) * sc - wa.x,
+                    y: rect.y + (rect.height - f.height * sc) / 2 - (f.y - actor.y) * sc - wa.y,
                     scale_x: sc,
                     scale_y: sc,
                 };
@@ -701,6 +785,8 @@ export class Carousel {
             win.connect('unmanaging', () => {
                 this._unwatch(win);
                 this._hidden.delete(win);
+                this._mins.delete(win);
+                this._asked.delete(win);
                 const clone = this._clones.get(win);
                 clone?.destroy();
                 this._clones.delete(win);

@@ -258,6 +258,14 @@ Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi d
 fenêtre qui s'ouvre sur cet écran arrive devant, juste après l'ancienne : `Super + L` y ramène.
 Couper le carrousel rend toutes les fenêtres visibles, à leur place de devant.
 
+**Fenêtres trop grandes et plein écran.** Seule la fenêtre de devant est montrée telle
+quelle ; les autres sont des aperçus vivants, réduits pour tenir entiers dans leur place,
+centrés, quelles que soient leurs proportions. Une fenêtre dont la taille minimale dépasse
+la place de devant y est agrandie juste à cette taille (centrée, posée en bas) ; plus
+grande que l'écran, elle part du bord haut et dépasse le moins possible. Une fenêtre en
+plein écran (jeu, vidéo, `F11`) prend sa place dans le cercle comme les autres : derrière,
+c'est un aperçu réduit ; devant, elle reste en plein écran, sans être redimensionnée.
+
 ### Souris
 
 La souris garde son comportement habituel : un clic donne le focus, et une fenêtre déplacée
@@ -310,6 +318,45 @@ maximisé) n'est pas prise pour une application qui refuse.
 tillingz retient l'application, la zone et la taille minimale, jamais le titre ni le
 contenu des fenêtres.
 
+### Règles de placement
+
+Pour qu'une fenêtre aille toujours au même endroit à son ouverture (au login par exemple),
+des règles passent avant la mémoire des fenêtres. Réglage `placement-rules` : une liste JSON,
+essayée dans l'ordre ; la première qui vaut range la fenêtre.
+
+```json
+[
+  {"app": "terminator", "title": "^Orgue$", "target": "carousel"},
+  {"app": "firefox_firefox", "title": "Google (Agenda|Calendar)", "target": "carousel"},
+  {"app": "firefox_firefox", "target": "DP-1/a"}
+]
+```
+
+- `app` : id de l'application (avec ou sans `.desktop`) ou classe de la fenêtre, sans tenir
+  compte de la casse ; `title` : expression régulière sur le titre ; au moins l'un des deux.
+- `target` : `carousel`, ou `CONNECTEUR/zone` (zone : `a`, `b`, `ab`… ou `full` ; sans zone,
+  celle sous la fenêtre). Une cible absente (écran débranché, carrousel coupé) laisse la
+  mémoire des fenêtres décider.
+- **Titre provisoire** : beaucoup d'applications posent d'abord un titre générique
+  (« Mozilla Firefox ») avant celui de la page. Une fenêtre rangée sans règle à titre est
+  suivie 20 s : si son titre correspond alors à une règle à titre, elle est rangée selon
+  elle, une seule fois. Le suivi s'arrête dès qu'on la déplace ou la redimensionne à la
+  souris.
+- Deux fenêtres d'une même application se distinguent par leur titre : pour un terminal,
+  un titre fixé à son lancement (Terminator : `-T`, que les titres posés par le shell ne
+  remplacent pas).
+
+### Zone active agrandie
+
+Réglage `focus-ratio` (0 par défaut : coupé). Sur les écrans à zones (pas celui du
+carrousel), la zone de la dernière fenêtre active prend cette part de l'écran, et les
+autres le reste ; au changement de focus, la proportion bascule, en direct. Sur chaque
+séparateur entre le bord de l'écran et cette zone, son côté prend la part, l'autre côté le
+reste, et les coupures de l'autre côté gardent leurs proportions. Les tailles minimales des
+fenêtres passent avant. La disposition enregistrée n'est pas modifiée : à 0, les coupures
+réglées à la main reviennent telles quelles (les régler au clavier pendant que l'option
+est active change ces coupures gardées, sans effet visible sur le chemin de la zone active).
+
 ### Ce qui est ignoré
 
 Les dialogues, les fenêtres transitoires ou modales, les fenêtres non redimensionnables, les
@@ -332,7 +379,9 @@ disponibles :
   Les fenêtres rangées sur cet écran sont replacées tout de suite ;
 - **Carrousel** : l'activer, choisir son écran (automatique : l'écran paysage le plus à
   gauche), la hauteur de la fenêtre de devant et la largeur des deux voisines ;
+- **Disposition** : aussi la zone active agrandie (`focus-ratio`) ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
+- **Règles de placement** : la liste JSON, vérifiée avant d'être enregistrée ;
 - **Dispositions mémorisées** : les zones de chaque écran sur chaque espace de travail, avec un retour à la disposition
   par défaut écran par écran ou pour tous ;
 - **Raccourcis** : tous, au format GTK (`<Super>o`), plusieurs séparés par des virgules.

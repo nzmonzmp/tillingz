@@ -43,6 +43,10 @@ const MEMORY_SLOTS = 8;
 // qu'elle y est toujours : Firefox, par exemple, réapplique ensuite la taille
 // et l'état maximisé de sa session.
 const RESTORE_CHECKS_MS = [250, 600, 1200, 2500, 4000];
+// Durée (ms) pendant laquelle le titre d'une fenêtre qui s'ouvre est suivi :
+// une application pose souvent un titre provisoire (« Mozilla Firefox »)
+// avant celui de la page, qu'une règle de placement peut attendre.
+const TITLE_WAIT_MS = 20000;
 // Une fenêtre qui reste plus grande que sa zone de plus que ça (en pixels),
 // après les réessais, a refusé la taille : c'est sa taille minimale.
 const REFUSE_TOLERANCE = 4;
@@ -133,6 +137,11 @@ function lerpRect(a, b, k) {
 }
 
 const easeOutCubic = t => 1 - (1 - t) ** 3;
+
+// Nom d'application ou classe de fenêtre, comparé sans casse ni suffixe.
+function normName(v) {
+    return String(v).toLowerCase().replace(/^wm_class:/, '').replace(/\.desktop$/, '');
+}
 
 function center(r) {
     return {x: r.x + r.width / 2, y: r.y + r.height / 2};
@@ -378,6 +387,7 @@ export default class TillingzExtension extends Extension {
         this._grabbing = null; // fenêtre en cours de déplacement / redimensionnement
         this._pendingFrames = new Map(); // acteur → id du signal first-frame
         this._probes = new Map(); // fenêtre en cours de mesure → état (_probeMinSize)
+        this._titleWatch = new Map(); // fenêtre qui s'ouvre → suivi de son titre (_watchTitle)
         this._probed = new WeakMap(); // fenêtre → taille minimale mesurée
         this._lines = new Map(); // séparateur → {actor, timer} (voir _showLine)
         this._cancellable = new Gio.Cancellable();
@@ -408,6 +418,9 @@ export default class TillingzExtension extends Extension {
         }
         this._connect(this._settings, 'changed::orientation-overrides',
             () => this._onOverridesChanged());
+        this._focusZones = new Map(); // connecteur → zone de la dernière fenêtre active
+        this._connect(global.display, 'notify::focus-window', () => this._onFocusZone());
+        this._connect(this._settings, 'changed::focus-ratio', () => this._reapplyAll());
 
         this._carousel = new Carousel(this, {isMaximized, isMaximizedAny, maximize, unmaximize});
         this._carousel.enable();
@@ -437,6 +450,13 @@ export default class TillingzExtension extends Extension {
             this._endProbe(win, 'stop');
         this._probes = null;
         this._probed = null;
+        this._focusZones = null;
+        if (this._focusIdle)
+            GLib.source_remove(this._focusIdle);
+        this._focusIdle = 0;
+        for (const win of [...this._titleWatch.keys()])
+            this._unwatchTitle(win);
+        this._titleWatch = null;
 
         for (const win of [...this._tracked.keys()])
             this._untrack(win);
@@ -1254,8 +1274,45 @@ export default class TillingzExtension extends Extension {
     // l'espace entre les fenêtres.
     _zones(mon, tree = this._layout(mon)) {
         const gap = this._settings.get_int('gap');
-        return treeLeaves(tree, mon.workArea).map(l =>
+        return treeLeaves(this._focusTree(mon, tree), mon.workArea).map(l =>
             ({mon, path: l.path, raw: l.raw, rect: insetRect(l.raw, mon.workArea, gap)}));
+    }
+
+    // Zone qui suit le focus (`focus-ratio` > 0) : sur chaque séparateur
+    // entre la racine et la zone de la dernière fenêtre active de l'écran,
+    // le côté de cette zone prend la part `focus-ratio`, l'autre le reste
+    // (ses propres coupures gardent leurs proportions). Les tailles
+    // minimales passent avant (fitTree). La disposition enregistrée n'est
+    // pas touchée : à 0, la coupure réglée à la main revient telle quelle.
+    // L'écran du carrousel n'est pas concerné.
+    _focusTree(mon, tree) {
+        const r = this._settings.get_double('focus-ratio');
+        const zone = this._focusZones?.get(mon.connector);
+        if (!(r > 0) || zone == null || isLeaf(tree) || this._carousel?.owns(mon.index))
+            return tree;
+        const path = normalizePath(tree, zone);
+        const t = cloneTree(tree);
+        let n = t;
+        for (const c of path) {
+            if (isLeaf(n))
+                break;
+            n.ratio = c === 'a' ? r : 1 - r;
+            n = n[c];
+        }
+        fitTree(t, '', mon.workArea, this._zoneMins(mon, t, this._activeWs()));
+        return t;
+    }
+
+    // La fenêtre active, rangée dans une zone : sa zone suit le focus.
+    _onFocusZone() {
+        if (!(this._settings.get_double('focus-ratio') > 0))
+            return;
+        const entry = this._tracked?.get(global.display.focus_window);
+        if (!entry || entry.zone === 'full' ||
+            this._focusZones.get(entry.connector) === entry.zone)
+            return;
+        this._focusZones.set(entry.connector, entry.zone);
+        this._reapplyAll();
     }
 
     _allZones(ws = this._activeWs()) {
@@ -1348,6 +1405,20 @@ export default class TillingzExtension extends Extension {
         entry.connector = connector;
         entry.zone = zone;
         entry.prev = prev;
+        // Fenêtre active envoyée dans une autre zone : la part du focus la
+        // suit (_focusTree).
+        if (win === global.display.focus_window && zone !== 'full' && this._focusZones &&
+            this._focusZones.get(connector) !== zone) {
+            this._focusZones.set(connector, zone);
+            // Les autres fenêtres de l'écran cèdent la place après coup.
+            if (this._settings.get_double('focus-ratio') > 0 && !this._focusIdle) {
+                this._focusIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    this._focusIdle = 0;
+                    this._reapplyAll();
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        }
         entry.freeRect = null; // voir _toggleFocused
         this._remember(win, entry);
         return entry;
@@ -1971,10 +2042,17 @@ export default class TillingzExtension extends Extension {
     _restore(win) {
         // Fenêtre qui s'ouvre sur l'écran du carrousel : il la prend.
         this._carousel?.queueSync();
-        if (!this._tracked || !this._settings.get_boolean('remember-windows'))
+        if (!this._tracked)
             return;
         // Plein écran applicatif (un jeu) : laissé à l'application.
         if (!this._isManageable(win) || this._tracked.has(win) || win.is_fullscreen())
+            return;
+        // Une règle de placement passe avant la mémoire des fenêtres.
+        const rule = this._placementRule(win);
+        this._watchTitle(win, rule);
+        if (rule && this._placeByRule(win, rule))
+            return;
+        if (!this._settings.get_boolean('remember-windows'))
             return;
         const key = this._appKey(win);
         if (!key)
@@ -2002,6 +2080,126 @@ export default class TillingzExtension extends Extension {
         else
             this._placeZone(win, mon, slot.zone);
         this._guardRestore(win);
+    }
+
+    // Règles de placement lues dans les réglages ([] si illisibles).
+    _rules() {
+        try {
+            const rules = JSON.parse(this._settings.get_string('placement-rules'));
+            return Array.isArray(rules) ? rules : [];
+        } catch {
+            return [];
+        }
+    }
+
+    // Noms d'une fenêtre comparés au champ app d'une règle.
+    _ruleNames(win) {
+        return [this._appKey(win), win.get_wm_class(), win.get_wm_class_instance()]
+            .filter(Boolean).map(normName);
+    }
+
+    // Titre provisoire : une fenêtre qui s'ouvre est suivie TITLE_WAIT_MS
+    // si une règle à titre peut encore lui valoir (même application, ou
+    // sans app) et que la règle appliquée n'en a pas. Dès que son titre
+    // correspond à une telle règle, elle est rangée selon elle, une seule
+    // fois ; le suivi s'arrête aussi si l'utilisateur la déplace ou la
+    // redimensionne à la souris.
+    _watchTitle(win, applied) {
+        if (applied?.title || this._titleWatch.has(win))
+            return;
+        const names = this._ruleNames(win);
+        const waiting = this._rules().some(r => r && r.title && typeof r.target === 'string' &&
+            (!r.app || names.includes(normName(r.app))));
+        if (!waiting)
+            return;
+        const watch = {
+            ids: [
+                win.connect('notify::title', () => {
+                    const rule = this._placementRule(win);
+                    if (!rule?.title)
+                        return;
+                    this._unwatchTitle(win);
+                    if (this._isManageable(win) && !win.is_fullscreen())
+                        this._placeByRule(win, rule);
+                }),
+                win.connect('unmanaged', () => this._unwatchTitle(win)),
+            ],
+            grab: global.display.connect('grab-op-begin', (_d, w) => {
+                if (w === win)
+                    this._unwatchTitle(win);
+            }),
+            timer: GLib.timeout_add(GLib.PRIORITY_DEFAULT, TITLE_WAIT_MS, () => {
+                watch.timer = 0;
+                this._unwatchTitle(win);
+                return GLib.SOURCE_REMOVE;
+            }),
+        };
+        this._titleWatch.set(win, watch);
+    }
+
+    _unwatchTitle(win) {
+        const watch = this._titleWatch?.get(win);
+        if (!watch)
+            return;
+        this._titleWatch.delete(win);
+        for (const id of watch.ids)
+            win.disconnect(id);
+        global.display.disconnect(watch.grab);
+        if (watch.timer)
+            GLib.source_remove(watch.timer);
+    }
+
+    // Première règle de `placement-rules` qui vaut pour la fenêtre, ou null.
+    // Une règle : {app, title, target}. app : id de l'application (avec ou
+    // sans « .desktop ») ou classe de la fenêtre, sans tenir compte de la
+    // casse ; title : expression régulière sur le titre. Il en faut au moins
+    // un, et tous ceux donnés doivent correspondre.
+    _placementRule(win) {
+        const names = this._ruleNames(win);
+        const title = win.get_title() ?? '';
+        for (const rule of this._rules()) {
+            if (!rule || typeof rule.target !== 'string' || (!rule.app && !rule.title))
+                continue;
+            if (rule.app && !names.includes(normName(rule.app)))
+                continue;
+            if (rule.title) {
+                let re;
+                try {
+                    re = new RegExp(rule.title);
+                } catch {
+                    continue;
+                }
+                if (!re.test(title))
+                    continue;
+            }
+            return rule;
+        }
+        return null;
+    }
+
+    // Range une fenêtre qui s'ouvre selon sa règle. Cible : « carousel », ou
+    // « CONNECTEUR/zone » (chemin de la zone : a, b, ab… ; full : plein
+    // écran ; sans zone : la zone sous la fenêtre). Faux si aucune règle ne
+    // vaut ou si sa cible n'existe pas (écran absent, carrousel coupé) : la
+    // mémoire des fenêtres prend le relais.
+    _placeByRule(win, rule) {
+        if (rule.target === 'carousel') {
+            if (!this._carousel || this._carousel.monitorIndex() < 0)
+                return false;
+            this._carousel.adopt(win);
+            return true;
+        }
+        const [connector, zone = ''] = rule.target.split('/');
+        const index = this._indexOf(connector);
+        if (index < 0)
+            return false;
+        const mon = this._monitor(index);
+        if (zone === 'full')
+            this._expand(win, mon, null);
+        else
+            this._placeZone(win, mon, zone || this._leafAt(mon, center(win.get_frame_rect())));
+        this._guardRestore(win);
+        return true;
     }
 
     _guardRestore(win) {

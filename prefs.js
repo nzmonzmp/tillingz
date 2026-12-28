@@ -101,6 +101,14 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('gap', gap, 'value', Gio.SettingsBindFlags.DEFAULT);
         layout.add(gap);
+        const focusRatio = new Adw.SpinRow({
+            title: 'Zone active agrandie',
+            subtitle: 'Part de l\'écran prise par la zone de la fenêtre active, en direct au changement de focus (0 : coupures réglées à la main ; écrans à zones seulement)',
+            digits: 2,
+            adjustment: new Gtk.Adjustment({lower: 0, upper: 0.95, step_increment: 0.05}),
+        });
+        settings.bind('focus-ratio', focusRatio, 'value', Gio.SettingsBindFlags.DEFAULT);
+        layout.add(focusRatio);
 
         // Coupure de chaque écran
         const cuts = new Adw.PreferencesGroup({
@@ -228,6 +236,29 @@ export default class TillingzPreferences extends ExtensionPreferences {
         fillMemory();
         const memoryId = settings.connect('changed::window-memory', fillMemory);
         window.connect('close-request', () => settings.disconnect(memoryId));
+
+        // Règles de placement
+        const rulesGroup = new Adw.PreferencesGroup({
+            title: 'Règles de placement',
+            description: 'Liste JSON, essayée avant la mémoire des fenêtres, pour chaque fenêtre qui s\'ouvre : [{"app": "terminator", "title": "^Orgue$", "target": "carousel"}, {"app": "firefox_firefox", "target": "DP-1/a"}]. target : carousel, ou CONNECTEUR/zone (a, b, ab…, full).',
+        });
+        page.add(rulesGroup);
+        const rules = new Adw.EntryRow({
+            title: 'Règles (JSON)',
+            text: settings.get_string('placement-rules'),
+            show_apply_button: true,
+        });
+        rules.connect('apply', () => {
+            try {
+                if (!Array.isArray(JSON.parse(rules.text)))
+                    throw new Error('une liste est attendue');
+                settings.set_string('placement-rules', rules.text);
+                rules.remove_css_class('error');
+            } catch {
+                rules.add_css_class('error');
+            }
+        });
+        rulesGroup.add(rules);
 
         // Dispositions mémorisées
         const layoutsGroup = new Adw.PreferencesGroup({

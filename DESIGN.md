@@ -349,7 +349,11 @@ ait 6 fenetres maximum affichées. Celle au dessus de fenetre 1, au centre, affi
 point translucides dans une fenetre un peu générique, qui contient les 6émes et + restantes. »
 Puis, le 2026-12-28 : « Quand je redemarre, je voudrais que tu lances des fenetres sur un
 carrousel qui prend la place du vieux tillingz sur l'ecran de gauche. pour l'écran de droite,
-conserve le tillingz horizontal de d'habitude ».
+conserve le tillingz horizontal de d'habitude ». Puis : « penses au taillle minhimales de
+fvenetres, pour les fenetresd trop grandes écran utilise un snapshot de lappli (plein ecran
+en particulier) », des fenêtres ouvertes au login à des places fixes, et « sur l'écran de
+droite, quand je change le focus la fenetre occupe 70% de lecran, la modification est
+dynamique ».
 
 **Lecture retenue**
 
@@ -448,8 +452,29 @@ conserve le tillingz horizontal de d'habitude ».
   cercle (`Carousel.adopt`). La grille n'y est jamais affichée (`_screenCovered`), et les
   raccourcis de séparateurs et de coupure n'y font rien. Une fenêtre en cours de mesure
   (`_probeMinSize`) n'entre dans le cercle qu'après (`_restore` relance la mise en place).
-  Les fenêtres en plein écran applicatif (jeu, `F11`) et les dialogues restent hors du
-  cercle.
+  Les dialogues restent hors du cercle. Les fenêtres en plein écran applicatif (jeu, `F11`)
+  y sont (`_inRing`, qui n'exige pas, comme `_isManageable`, une fenêtre redimensionnable ou
+  maximisable) : derrière, un aperçu ; devant, laissées telles quelles.
+- **Tailles minimales** : `_fit` agrandit la place de devant à la taille minimale connue de
+  la fenêtre (mesurée à l'ouverture, retenue pour l'application, ou apprise : même cadre
+  demandé depuis 400 ms et refusé). Plus grande que la zone de travail, elle part du bord
+  haut et dépasse : **pas de maximisation**, car mutter dit alors la fenêtre ni
+  redimensionnable ni maximisable, et elle sortirait du cercle sans revenir à sa place. Les
+  clones sont réduits par `min(largeur, hauteur)` et centrés dans leur place : ni tronqués
+  ni débordants. Un aperçu est un `Clutter.Clone` vivant, pas une image figée.
+- **Règles de placement** (`placement-rules`, `_placementRule`, `_placeByRule`) : appliquées
+  dans `_restore`, avant la mémoire des fenêtres. Titre provisoire : `_watchTitle` suit
+  `notify::title` 20 s (`TITLE_WAIT_MS`) quand une règle à titre peut encore valoir ; à la
+  première correspondance, un seul placement, puis plus rien ; `grab-op-begin` sur la
+  fenêtre arrête le suivi, pour ne jamais reprendre une fenêtre que l'utilisateur a bougée.
+- **Zone active agrandie** (`focus-ratio`, `_focusTree`) : les ratios du chemin de la zone
+  active sont remplacés au calcul des zones (`_zones`) seulement, puis `fitTree` fait passer
+  les tailles minimales avant ; la disposition enregistrée ne change pas, d'où le retour
+  exact à la coupure réglée quand l'option revient à 0. La zone active est celle de la
+  dernière fenêtre active rangée de chaque écran (`_focusZones`) : donner le focus au
+  carrousel ne change rien à droite. Plus de deux zones : sur chaque séparateur du chemin,
+  la part pour le côté actif, le reste pour l'autre côté, dont les coupures gardent leurs
+  proportions. La grille affichée suit encore la disposition enregistrée.
 - **Entrer dans le cercle depuis un autre écran** : `adopt` pose d'abord la fenêtre à la
   place de devant, puis l'envoie sur l'écran si besoin. `move_to_monitor` seul ne suffit
   pas : mutter laisse sur son écran une fenêtre plus haute que la zone de travail du
@@ -527,6 +552,15 @@ conserve le tillingz horizontal de d'habitude ».
 12. `carousel-monitor` réglé sur l'écran portrait y déplace le carrousel ; un connecteur
     absent le coupe ; vide, il revient à l'écran paysage. Désactiver puis réactiver
     l'extension ne laisse aucune erreur dans le journal.
+13. Fenêtre à grande taille minimale (1500 × 900) et fenêtre en plein écran dans le
+    cercle : aperçus entiers dans leur place ; devant, la première est agrandie à
+    1500 × 937, la seconde reste en plein écran. Une fenêtre plus haute que l'écran
+    (1137 px) reste dans le cercle.
+14. Règles : deux fenêtres d'une même application ouvertes avec le titre « Mozilla
+    Firefox » vont à droite (zone `a`) ; celle dont le titre devient « Google Agenda… »
+    2 s après passe dans le cercle ; une fenêtre « Signal » va dans la zone `b`.
+15. `focus-ratio` à 0,7 : le focus sur la fenêtre du bas lui donne 1344 px sur 1920, celui
+    sur la fenêtre du haut les lui rend ; la disposition enregistrée reste à 0,808.
 
 ## 4. Implémentation (GNOME 46)
 

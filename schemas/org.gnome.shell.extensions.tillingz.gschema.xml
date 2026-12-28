@@ -128,6 +128,17 @@
       <default>true</default>
       <summary>Ranger les nouvelles fenêtres là où leur application était rangée</summary>
     </key>
+    <key name="focus-ratio" type="d">
+      <range min="0" max="0.95"/>
+      <default>0</default>
+      <summary>Part de l'écran prise par la zone de la fenêtre active</summary>
+      <description>0 : désactivé, les coupures restent celles réglées. Sinon, sur chaque écran à zones (hors carrousel), la zone de la dernière fenêtre active prend cette part de chaque séparateur qui la sépare du reste ; au changement de focus, la proportion bascule, en direct. Les tailles minimales des fenêtres passent avant. La disposition enregistrée n'est pas modifiée.</description>
+    </key>
+    <key name="placement-rules" type="s">
+      <default>'[]'</default>
+      <summary>Règles de placement des fenêtres qui s'ouvrent</summary>
+      <description>JSON : liste de règles {app, title, target}, essayées dans l'ordre ; la première qui vaut range la fenêtre, avant la mémoire des fenêtres. app : id de l'application (terminator, firefox_firefox.desktop…) ou classe de la fenêtre, sans tenir compte de la casse ; title : expression régulière sur le titre ; au moins l'un des deux. target : carousel, ou CONNECTEUR/zone (zone : a, b, ab… ou full ; sans zone, celle sous la fenêtre). Une cible absente (écran débranché, carrousel coupé) laisse la mémoire des fenêtres décider.</description>
+    </key>
     <key name="window-memory" type="s">
       <default>'{}'</default>
       <summary>Zones et taille minimale mémorisées par application</summary>
