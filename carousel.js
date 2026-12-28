@@ -35,6 +35,8 @@ const INTER_OUT = 0.25;
 // Vérification après une rotation : sous Wayland, une application peut
 // ignorer le premier changement de taille.
 const RECHECK_MS = 400;
+// Au-delà (µs), un cadre demandé et jamais obtenu n'est plus redemandé.
+const ASK_GIVE_UP_US = 5e6;
 // Après un changement d'écrans (µs), les fenêtres qui arrivent dans le
 // cercle n'y sont pas retenues par la mémoire des fenêtres.
 const MONITORS_SETTLE_US = 3e6;
@@ -152,6 +154,7 @@ export class Carousel {
         this._dragged = new Set(); // fenêtres déplacées à la souris
         this._mins = new Map(); // fenêtre → taille minimale apprise ici
         this._asked = new Map(); // fenêtre → {rect, at} : dernier cadre demandé
+        this._givenUp = new Map(); // fenêtre → cadre demandé en vain (ASK_GIVE_UP_US)
         this._memEntries = new Map(); // fenêtre → place dans la mémoire des fenêtres
         this._signals = [];
         this._full = false;
@@ -205,6 +208,7 @@ export class Carousel {
         this._dragged = null;
         this._mins = null;
         this._asked = null;
+        this._givenUp = null;
         this._memEntries = null;
         this._settings = null;
     }
@@ -320,7 +324,30 @@ export class Carousel {
     // Bascule plein écran ↔ cercle.
     toggleFull() {
         this._full = !this._full;
-        this._sync();
+        this._safeSync();
+    }
+
+    // _sync sous garde : une erreur (fenêtre en cours de destruction…) ne
+    // doit jamais laisser de fenêtre cachée. Elle est journalisée et tout
+    // est rendu (_teardown) ; si cela échoue aussi, les fenêtres cachées
+    // sont remontrées une à une.
+    _safeSync() {
+        try {
+            this._sync();
+        } catch (e) {
+            console.error(`tillingz: carrousel : ${e}\n${e.stack ?? ''}`);
+            try {
+                this._teardown();
+            } catch (e2) {
+                console.error(`tillingz: carrousel, remise à zéro : ${e2}`);
+                for (const w of [...this._hidden ?? []]) {
+                    try {
+                        w.get_compositor_private()?.show();
+                    } catch {}
+                }
+                this._hidden?.clear();
+            }
+        }
     }
 
     // Fenêtre envoyée sur l'écran du carrousel (par un raccourci de
@@ -358,7 +385,7 @@ export class Carousel {
             return;
         this._syncId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
             this._syncId = 0;
-            this._sync();
+            this._safeSync();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -489,7 +516,11 @@ export class Carousel {
         this._lastFront.set(ws, front);
         this._restack();
 
-        if (!this._recheckId) {
+        // Revérification tant qu'un cadre demandé n'est pas obtenu : sous
+        // Wayland, une application peut ignorer le premier changement de
+        // taille, et une taille minimale s'apprend ainsi (_placeReal). Le
+        // reste passe par des signaux (taille, visibilité, focus, écran).
+        if (!this._recheckId && this._asked.size > 0) {
             this._recheckId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RECHECK_MS, () => {
                 this._recheckId = 0;
                 this.queueSync();
@@ -578,8 +609,24 @@ export class Carousel {
         const f = win.get_frame_rect();
         // Même cadre demandé depuis RECHECK_MS, et la fenêtre reste plus
         // grande : c'est sa taille minimale, retenue pour la suite.
-        const asked = this._asked.get(win);
+        let asked = this._asked.get(win);
         const now = GLib.get_monotonic_time();
+        // Cadre jamais obtenu (taille maximale de l'application plus petite
+        // que la place) : la demande est oubliée, la revérification cesse.
+        if (asked && sameRect(asked.rect, rect) && now - asked.at > ASK_GIVE_UP_US) {
+            if (!asked.done) {
+                asked.done = true;
+                this._asked.delete(win);
+                this._givenUp.set(win, asked);
+            }
+            return;
+        }
+        if (!asked) {
+            const gone = this._givenUp.get(win);
+            if (gone && sameRect(gone.rect, rect))
+                return;
+            this._givenUp.delete(win);
+        }
         if (asked && sameRect(asked.rect, rect) && now - asked.at >= RECHECK_MS * 1000 &&
             (f.width > rect.width + 1 || f.height > rect.height + 1)) {
             const m = this._mins.get(win) ?? {};
@@ -833,6 +880,8 @@ export class Carousel {
         // mutter remontre un acteur caché (changement d'espace de travail…) :
         // il est recaché.
         const actor = win.get_compositor_private();
+        if (!actor)
+            return;
         const shown = actor.connect('notify::visible', () => {
             if (actor.visible && this._hidden.has(win))
                 this.queueSync();
@@ -844,6 +893,7 @@ export class Carousel {
                 this._hidden.delete(win);
                 this._mins.delete(win);
                 this._asked.delete(win);
+                this._givenUp.delete(win);
                 this._memEntries.delete(win);
                 const clone = this._clones.get(win);
                 clone?.destroy();

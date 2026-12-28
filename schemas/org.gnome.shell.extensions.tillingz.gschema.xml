@@ -136,9 +136,9 @@
     </key>
     <key name="placement-rules-window" type="i">
       <range min="0" max="3600"/>
-      <default>60</default>
-      <summary>Durée (s) après le début de la session pendant laquelle les règles de placement valent</summary>
-      <description>Les règles posent l'agencement de départ : une fenêtre ouverte plus tard suit la mémoire des fenêtres. 0 : règles coupées.</description>
+      <default>120</default>
+      <summary>Durée maximale (s) après le début de la session pendant laquelle les règles de placement valent</summary>
+      <description>Les règles posent l'agencement de départ : elles cessent dès que chacune a servi une fois, ou au plus tard après ce délai ; une fenêtre ouverte ensuite suit la mémoire des fenêtres. 0 : règles coupées.</description>
     </key>
     <key name="placement-rules" type="s">
       <default>'[]'</default>

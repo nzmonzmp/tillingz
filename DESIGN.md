@@ -470,7 +470,13 @@ dynamique ».
   chaque règle », parce qu'une application rouvre parfois plusieurs fenêtres (session de
   Firefox) et qu'une fenêtre fermée puis rouverte dans la journée doit suivre la mémoire,
   pas la règle. Demande de nzmonzmp : « je veux pouvoir conserver les deplacement de
-  fenetre vers l'autre écran (firefox en particulier) ». Titre provisoire : `_watchTitle` suit
+  fenetre vers l'autre écran (firefox en particulier) ». Après relecture par un critique,
+  validée par nzmonzmp, meta-agents et l'agent : la fenêtre se ferme dès que chaque règle
+  a servi une fois (`rulesServed`), au plus tard à 120 s (et non 180 s, qui prolongeait
+  le temps où une fenêtre ouverte à la main suit encore une règle) ; le journal dit
+  laquelle des deux l'a fermée. La première fenêtre d'une application pendant cette
+  fenêtre de temps (`rulesApps`) n'est pas suivie pour son titre : le Firefox principal ne
+  part pas dans le carrousel si un onglet Google Agenda est restauré. Titre provisoire : `_watchTitle` suit
   `notify::title` 20 s (`TITLE_WAIT_MS`) quand une règle à titre peut encore valoir ; à la
   première correspondance, un seul placement, puis plus rien. Le suivi s'arrête à tout geste
   de l'utilisateur : `grab-op-begin` sur la fenêtre, un raccourci de tillingz sur la fenêtre
@@ -491,7 +497,18 @@ dynamique ».
   dernière fenêtre active rangée de chaque écran (`_focusZones`) : donner le focus au
   carrousel ne change rien à droite. Plus de deux zones : sur chaque séparateur du chemin,
   la part pour le côté actif, le reste pour l'autre côté, dont les coupures gardent leurs
-  proportions. La grille affichée suit encore la disposition enregistrée.
+  proportions. Un geste de séparateur sur ce chemin (`_moveSeparator`, `_onResized`, le
+  redimensionnement en direct, qui part de l'arbre affiché) règle `focus-ratio`, enregistré
+  : une seule valeur, visible dans les préférences et sauvegardée, plutôt qu'un décalage
+  propre à la session. Les séparateurs hors du chemin sont recopiés dans la disposition
+  enregistrée (`_splitFocusGesture`). `ratio-reset` agit sur la disposition enregistrée
+  seulement. Sans zone active retenue (déverrouillage), la fenêtre rangée la plus
+  récemment utilisée de l'écran (`get_tab_list`).
+- **Robustesse du carrousel** : `_safeSync` entoure chaque `_sync` (file d'attente,
+  `toggleFull`) ; une erreur est journalisée et tout est rendu (`_teardown`, sinon les
+  acteurs cachés remontrés un à un), pour qu'aucune fenêtre ne reste cachée. La
+  revérification de 400 ms n'est réarmée que tant qu'un cadre demandé n'est pas obtenu
+  (`_asked`) ; un cadre jamais obtenu est oublié au bout de 5 s (`ASK_GIVE_UP_US`).
 - **Entrer dans le cercle depuis un autre écran** : `adopt` pose d'abord la fenêtre à la
   place de devant, puis l'envoie sur l'écran si besoin. `move_to_monitor` seul ne suffit
   pas : mutter laisse sur son écran une fenêtre plus haute que la zone de travail du
@@ -583,6 +600,15 @@ dynamique ».
     non déplacée est rangée par la règle à titre. La mémoire des fenêtres garde un seul
     emplacement par fenêtre, dont le carrousel. Une fenêtre ouverte après la fenêtre de
     temps suit la mémoire, pas la règle.
+17. Règles closes dès que chacune a servi (journal : « chaque règle a servi ») ; la première
+    fenêtre d'une application reste à la place de sa règle sans titre quand son titre
+    devient « Google Agenda », la suivante passe dans le carrousel.
+18. `focus-ratio` à 0,7, disposition `h` 0,6 dont le haut est coupé `v` 0,3 : focus en bas,
+    le séparateur monté au clavier fait passer la part à 0,71 (bas : 1363 px) ; la coupure
+    hors chemin (fenêtre du haut à gauche : 360 px de large) et la disposition enregistrée
+    (0,6 et 0,3) ne changent pas ; deux pas vers le bas donnent 0,69.
+19. Erreur provoquée dans `_sync` : journalisée, aucune fenêtre ne reste cachée ; la
+    synchronisation suivante rebâtit le cercle. Au repos, aucun minuteur ne tourne.
 
 ## 4. Implémentation (GNOME 46)
 

@@ -56,6 +56,13 @@ const TITLE_SETTLE_MS = 1500;
 // un verrouillage d'écran désactive puis réactive l'extension, sans rouvrir
 // la fenêtre de temps des règles de placement (le module reste chargé).
 let sessionStart = 0;
+// Règles de placement qui ont servi (texte JSON de la règle), et fenêtre des
+// règles close : propres au processus, comme sessionStart.
+const rulesServed = new Set();
+let rulesClosed = false;
+// Applications dont une fenêtre s'est déjà ouverte pendant la fenêtre des
+// règles : seules leurs fenêtres suivantes voient leur titre suivi.
+const rulesApps = new Set();
 // Une fenêtre qui reste plus grande que sa zone de plus que ça (en pixels),
 // après les réessais, a refusé la taille : c'est sa taille minimale.
 const REFUSE_TOLERANCE = 4;
@@ -941,6 +948,13 @@ export default class TillingzExtension extends Extension {
         if (nodePath === null)
             return;
         const step = this._settings.get_double('step');
+        // Sur le chemin de la zone active agrandie, le geste règle sa part.
+        const side = this._focusSide(this._focusPath(mon, tree), nodePath);
+        if (side !== null) {
+            const shown = nodeAt(this._focusTree(mon, tree), nodePath).ratio;
+            this._setFocusShare(shown + sign * step, side);
+            return;
+        }
         this._setNodeRatio(mon, tree, nodePath, nodeAt(tree, nodePath).ratio + sign * step, ws);
     }
 
@@ -1286,9 +1300,10 @@ export default class TillingzExtension extends Extension {
 
     // Zones de l'écran : [{mon, path, raw, rect}], `rect` tenant compte de
     // l'espace entre les fenêtres.
-    _zones(mon, tree = this._layout(mon)) {
+    // `raw` : l'arbre est déjà celui affiché (redimensionnement en direct).
+    _zones(mon, tree = this._layout(mon), raw = false) {
         const gap = this._settings.get_int('gap');
-        return treeLeaves(this._focusTree(mon, tree), mon.workArea).map(l =>
+        return treeLeaves(raw ? tree : this._focusTree(mon, tree), mon.workArea).map(l =>
             ({mon, path: l.path, raw: l.raw, rect: insetRect(l.raw, mon.workArea, gap)}));
     }
 
@@ -1301,10 +1316,9 @@ export default class TillingzExtension extends Extension {
     // L'écran du carrousel n'est pas concerné.
     _focusTree(mon, tree) {
         const r = this._settings.get_double('focus-ratio');
-        const zone = this._focusZones?.get(mon.connector);
-        if (!(r > 0) || zone == null || isLeaf(tree) || this._carousel?.owns(mon.index))
+        const path = this._focusPath(mon, tree);
+        if (path === null)
             return tree;
-        const path = normalizePath(tree, zone);
         const t = cloneTree(tree);
         let n = t;
         for (const c of path) {
@@ -1315,6 +1329,63 @@ export default class TillingzExtension extends Extension {
         }
         fitTree(t, '', mon.workArea, this._zoneMins(mon, t, this._activeWs()));
         return t;
+    }
+
+    // Chemin de la zone active de l'écran (`focus-ratio` > 0), ou null. Sans
+    // zone retenue (aucune fenêtre rangée n'y a eu le focus, comme après un
+    // déverrouillage), celle de la fenêtre rangée la plus récemment utilisée.
+    _focusPath(mon, tree = this._layout(mon)) {
+        if (!(this._settings.get_double('focus-ratio') > 0) || isLeaf(tree) ||
+            !this._focusZones || this._carousel?.owns(mon.index))
+            return null;
+        let zone = this._focusZones.get(mon.connector);
+        if (zone == null) {
+            const ws = global.workspace_manager.get_active_workspace();
+            const recent = global.display.get_tab_list(Meta.TabList.NORMAL, ws).find(w => {
+                const e = this._tracked?.get(w);
+                return e && e.zone !== 'full' && e.connector === mon.connector;
+            });
+            if (!recent)
+                return null;
+            zone = this._tracked.get(recent).zone;
+            this._focusZones.set(mon.connector, zone);
+        }
+        return normalizePath(tree, zone);
+    }
+
+    // Séparateur `nodePath` sur le chemin de la zone active `fpath` : le
+    // côté de la zone active.
+    _focusSide(fpath, nodePath) {
+        return fpath !== null && fpath.length > nodePath.length && fpath.startsWith(nodePath)
+            ? fpath[nodePath.length] : null;
+    }
+
+    // Un geste sur un séparateur du chemin de la zone active règle la part
+    // de celle-ci (`focus-ratio`, enregistrée) : `ratio` est le nouveau ratio
+    // affiché du séparateur, `side` le côté de la zone active.
+    _setFocusShare(ratio, side) {
+        const share = round3(clamp(side === 'a' ? ratio : 1 - ratio, 0.05, 0.95));
+        if (share !== this._settings.get_double('focus-ratio'))
+            this._settings.set_double('focus-ratio', share);
+        else
+            this._reapplyAll();
+    }
+
+    // Après un geste à la souris sur l'arbre affiché (`before` → `after`) :
+    // les séparateurs du chemin de la zone active règlent sa part, les
+    // autres sont recopiés dans la disposition enregistrée `stored`.
+    _splitFocusGesture(stored, before, after, fpath, nodePath = '') {
+        if (isLeaf(after) || isLeaf(stored))
+            return;
+        const side = this._focusSide(fpath, nodePath);
+        if (side !== null) {
+            if (after.ratio !== before.ratio)
+                this._setFocusShare(after.ratio, side);
+        } else {
+            stored.ratio = after.ratio;
+        }
+        this._splitFocusGesture(stored.a, before.a, after.a, fpath, `${nodePath}a`);
+        this._splitFocusGesture(stored.b, before.b, after.b, fpath, `${nodePath}b`);
     }
 
     // La fenêtre active, rangée dans une zone : sa zone suit le focus.
@@ -2130,9 +2201,25 @@ export default class TillingzExtension extends Extension {
     // `placement-rules-window` premières secondes de la session : elles
     // posent l'agencement de départ ; ensuite, une fenêtre suit la mémoire
     // des fenêtres, et un déplacement fait par l'utilisateur est gardé.
+    // La fenêtre se ferme dès que chaque règle a servi une fois, ou au plus
+    // tard au bout du délai ; le journal dit laquelle des deux l'a fermée.
     _rulesActive() {
+        if (rulesClosed)
+            return false;
         const s = this._settings.get_int('placement-rules-window');
-        return s > 0 && GLib.get_monotonic_time() - sessionStart < s * 1e6;
+        const rules = this._rules();
+        let why = null;
+        if (s <= 0 || !rules.length)
+            why = s <= 0 ? 'règles coupées' : 'aucune règle';
+        else if (rules.every(r => rulesServed.has(JSON.stringify(r))))
+            why = 'chaque règle a servi';
+        else if (GLib.get_monotonic_time() - sessionStart >= s * 1e6)
+            why = `délai de ${s} s écoulé`;
+        if (why === null)
+            return true;
+        rulesClosed = true;
+        console.log(`tillingz: règles de placement closes (${why})`);
+        return false;
     }
 
     // Règles de placement lues dans les réglages ([] si illisibles).
@@ -2158,7 +2245,16 @@ export default class TillingzExtension extends Extension {
     // fois ; le suivi s'arrête aussi si l'utilisateur la déplace ou la
     // redimensionne à la souris.
     _watchTitle(win, applied) {
-        if (applied?.title || this._titleWatch.has(win) || !this._rulesActive())
+        if (this._titleWatch.has(win) || !this._rulesActive())
+            return;
+        // La première fenêtre d'une application (Firefox principal) prend la
+        // règle sans titre et n'est pas suivie : un onglet restauré au titre
+        // d'une règle ne l'emporte pas ailleurs.
+        const key = this._appKey(win);
+        const first = key && !rulesApps.has(key);
+        if (key)
+            rulesApps.add(key);
+        if (first || applied?.title)
             return;
         const names = this._ruleNames(win);
         const waiting = this._rules().some(r => r && r.title && typeof r.target === 'string' &&
@@ -2255,6 +2351,7 @@ export default class TillingzExtension extends Extension {
     // vaut ou si sa cible n'existe pas (écran absent, carrousel coupé) : la
     // mémoire des fenêtres prend le relais.
     _placeByRule(win, rule) {
+        rulesServed.add(JSON.stringify(rule));
         if (rule.target === 'carousel') {
             if (!this._carousel || this._carousel.monitorIndex() < 0)
                 return false;
@@ -2731,7 +2828,18 @@ export default class TillingzExtension extends Extension {
         const ws = this._wsOf(win);
         const tree = this._layout(mon, ws);
         const path = normalizePath(tree, entry.zone);
-        const moved = this._dragSeparators(mon, tree, path, grab.rect, f);
+        // Zone active agrandie : le geste porte sur l'arbre affiché.
+        const fpath = this._focusPath(mon, tree);
+        let moved;
+        if (fpath !== null) {
+            const before = this._focusTree(mon, tree);
+            const after = cloneTree(before);
+            moved = this._dragSeparators(mon, after, path, grab.rect, f);
+            if (moved)
+                this._splitFocusGesture(tree, before, after, fpath);
+        } else {
+            moved = this._dragSeparators(mon, tree, path, grab.rect, f);
+        }
         if (!moved || !this._saveLayout(mon, tree, ws))
             this._place(win, this._zones(mon, tree).find(z => z.path === path).rect);
     }
@@ -2798,7 +2906,8 @@ export default class TillingzExtension extends Extension {
         const ws = this._wsOf(win);
         // Disposition et tailles minimales lues une fois par prise.
         if (grab.base?.connector !== mon.connector || grab.base.ws !== ws) {
-            const tree = this._layout(mon, ws);
+            // L'arbre affiché (zone active agrandie comprise).
+            const tree = this._focusTree(mon, this._layout(mon, ws));
             grab.base = {connector: mon.connector, ws, tree,
                 mins: this._zoneMins(mon, tree, ws)};
         }
@@ -2808,7 +2917,7 @@ export default class TillingzExtension extends Extension {
         fitTree(tree, '', mon.workArea, grab.base.mins);
         if (ws === this._activeWs())
             this._showGridLive(mon, ws, tree);
-        const zones = this._zones(mon, tree);
+        const zones = this._zones(mon, tree, true);
         for (const [w, e] of this._windowsOn(mon, ws)) {
             if (w === win || w.minimized || isMaximizedAny(w) || w.is_fullscreen())
                 continue;

@@ -240,7 +240,7 @@ export default class TillingzPreferences extends ExtensionPreferences {
         // Règles de placement
         const rulesGroup = new Adw.PreferencesGroup({
             title: 'Règles de placement',
-            description: 'Liste JSON, essayée avant la mémoire des fenêtres, pour chaque fenêtre qui s\'ouvre : [{"app": "terminator", "title": "^Orgue$", "target": "carousel"}, {"app": "firefox_firefox", "target": "DP-1/a"}]. target : carousel, ou CONNECTEUR/zone (a, b, ab…, full).',
+            description: 'Liste JSON, essayée avant la mémoire des fenêtres, pour chaque fenêtre qui s\'ouvre : [{"app": "terminator", "title": "^Orgue$", "target": "carousel"}, {"app": "firefox_firefox", "target": "DP-1/a"}]. target : carousel, ou CONNECTEUR/zone (a, b, ab…, full). Elles ne valent qu\'au début de la session ; la première fenêtre d\'une application prend la règle sans titre (limite : avec une session Firefox restaurée, une fenêtre restaurée sur Google Agenda peut suivre la règle à titre).',
         });
         page.add(rulesGroup);
         const rules = new Adw.EntryRow({

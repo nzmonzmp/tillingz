@@ -321,8 +321,10 @@ contenu des fenêtres.
 ### Règles de placement
 
 Pour poser l'agencement de départ d'une session, des règles rangent les fenêtres qui
-s'ouvrent dans les premières secondes (`placement-rules-window`, 60 s par défaut, comptées
-depuis le démarrage de GNOME Shell ; un verrouillage d'écran ne les relance pas). Elles
+s'ouvrent au début de la session : jusqu'à ce que chaque règle ait servi une fois, et au plus
+tard `placement-rules-window` secondes (120 par défaut) après le démarrage de GNOME Shell ;
+un verrouillage d'écran ne les relance pas. Le journal dit laquelle des deux conditions les a
+closes (`journalctl -o cat /usr/bin/gnome-shell | grep 'règles de placement'`). Elles
 passent alors avant la mémoire des fenêtres. Une fenêtre ouverte plus tard suit la mémoire
 des fenêtres, sans règle. Réglage `placement-rules` : une liste JSON, essayée dans l'ordre ;
 la première qui vaut range la fenêtre.
@@ -349,6 +351,13 @@ la première qui vaut range la fenêtre.
   jamais ramenée par une règle, et la mémoire des fenêtres retient ce nouvel écran (le
   carrousel compris) : c'est là qu'elle se rouvrira hors de la fenêtre de temps des règles.
   Au login suivant, les règles repassent avant la mémoire.
+- **Première fenêtre d'une application** : pendant ce début de session, la première fenêtre
+  d'une application prend la règle sans titre et son titre n'est pas suivi ; seules les
+  suivantes peuvent changer de place quand leur titre change. Ainsi le Firefox principal
+  reste où sa règle le met, même si un onglet restauré porte le titre d'une autre règle.
+  **Limite** : si Firefox restaure une session de plusieurs fenêtres, la première affichée
+  peut être une fenêtre restaurée ; une autre fenêtre restaurée dont l'onglet actif correspond
+  à une règle à titre (Google Agenda) ira à la place de cette règle.
 - Deux fenêtres d'une même application se distinguent par leur titre : pour un terminal,
   un titre fixé à son lancement (Terminator : `-T`, que les titres posés par le shell ne
   remplacent pas).
@@ -357,12 +366,16 @@ la première qui vaut range la fenêtre.
 
 Réglage `focus-ratio` (0 par défaut : coupé). Sur les écrans à zones (pas celui du
 carrousel), la zone de la dernière fenêtre active prend cette part de l'écran, et les
-autres le reste ; au changement de focus, la proportion bascule, en direct. Sur chaque
+autres le reste ; au changement de focus, la proportion bascule, en direct. Sans fenêtre active
+retenue sur l'écran (après un déverrouillage), c'est la fenêtre rangée la plus récemment
+utilisée qui compte. Sur chaque
 séparateur entre le bord de l'écran et cette zone, son côté prend la part, l'autre côté le
 reste, et les coupures de l'autre côté gardent leurs proportions. Les tailles minimales des
 fenêtres passent avant. La disposition enregistrée n'est pas modifiée : à 0, les coupures
-réglées à la main reviennent telles quelles (les régler au clavier pendant que l'option
-est active change ces coupures gardées, sans effet visible sur le chemin de la zone active).
+réglées à la main reviennent telles quelles. Pendant que l'option est active, déplacer un
+séparateur entre le bord de l'écran et la zone active (clavier ou souris) règle la part
+elle-même (`focus-ratio` est enregistré : 0,70 → 0,71…) ; les autres séparateurs se règlent
+comme d'habitude. `Super + U` (uniformiser) agit sur les coupures gardées, pas sur la part.
 
 ### Ce qui est ignoré
 
