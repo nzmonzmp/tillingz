@@ -47,6 +47,15 @@ const RESTORE_CHECKS_MS = [250, 600, 1200, 2500, 4000];
 // une application pose souvent un titre provisoire (« Mozilla Firefox »)
 // avant celui de la page, qu'une règle de placement peut attendre.
 const TITLE_WAIT_MS = 20000;
+// Délai (ms) après l'ouverture au bout duquel l'écran d'une fenêtre suivie
+// pour son titre est retenu : un changement d'écran ensuite vient de
+// l'utilisateur, et arrête le suivi.
+const TITLE_SETTLE_MS = 1500;
+
+// Début de la session, pris au premier enable() de ce processus GNOME Shell :
+// un verrouillage d'écran désactive puis réactive l'extension, sans rouvrir
+// la fenêtre de temps des règles de placement (le module reste chargé).
+let sessionStart = 0;
 // Une fenêtre qui reste plus grande que sa zone de plus que ça (en pixels),
 // après les réessais, a refusé la taille : c'est sa taille minimale.
 const REFUSE_TOLERANCE = 4;
@@ -378,6 +387,7 @@ function fitTree(node, path, area, mins) {
 
 export default class TillingzExtension extends Extension {
     enable() {
+        sessionStart ||= GLib.get_monotonic_time();
         this._settings = this.getSettings();
         this._tracked = new Map(); // Meta.Window → {connector, zone, prev, signals, retry}
         this._connectors = new Map(); // index d'écran → connecteur
@@ -552,6 +562,10 @@ export default class TillingzExtension extends Extension {
         for (const [name, handler] of Object.entries(actions)) {
             Main.wm.addKeybinding(name, this._settings,
                 Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => {
+                    // Une fenêtre que l'utilisateur range lui-même n'est plus
+                    // reprise par une règle de placement.
+                    if (global.display.focus_window)
+                        this._unwatchTitle(global.display.focus_window);
                     if (gridOnly.has(name) &&
                         this._carousel?.isMember(global.display.focus_window))
                         return;
@@ -1389,6 +1403,11 @@ export default class TillingzExtension extends Extension {
         let entry = this._tracked.get(win);
         if (!entry) {
             entry = {signals: [], retry: 0, settleUntil: 0, app: this._appKey(win)};
+            // Fenêtre qui sort du carrousel : elle reprend sa place dans la
+            // mémoire des fenêtres, qui retient ainsi son nouvel écran.
+            const slot = this._carousel?.takeSlot(win);
+            if (Number.isInteger(slot))
+                entry.slot = slot;
             const probed = this._probed?.get(win);
             if (probed)
                 entry.min = {...probed};
@@ -1460,7 +1479,17 @@ export default class TillingzExtension extends Extension {
         // Simple sortie de la table, sans oubli : un écran mis en veille ou
         // débranché déplace aussi les fenêtres.
         if (index >= 0 && win.get_monitor() !== index)
-            this._untrack(win);
+            this._leaveZone(win);
+    }
+
+    // Fenêtre sortie de sa zone vers un autre écran par l'utilisateur. Sur
+    // l'écran du carrousel, elle y emporte sa place dans la mémoire des
+    // fenêtres, qui retient ainsi ce nouvel écran.
+    _leaveZone(win) {
+        if (this._carousel?.owns(win.get_monitor()))
+            this._carousel._carrySlot(win);
+        this._untrack(win);
+        this._carousel?.queueSync();
     }
 
     // Fenêtre envoyée sur un autre espace de travail : elle prend la même
@@ -1470,6 +1499,15 @@ export default class TillingzExtension extends Extension {
         if (!entry || entry.zone === 'full' || !win.get_workspace())
             return;
         const index = this._indexOf(entry.connector);
+        // Changement d'espace dû à un changement d'écran (espaces de travail
+        // sur l'écran principal seulement : une fenêtre qui passe de l'écran
+        // secondaire au principal change aussi d'espace) : l'utilisateur l'a
+        // envoyée ailleurs, elle sort de la table au lieu de revenir dans sa
+        // zone. Sur l'écran du carrousel, celui-ci la prend.
+        if (index >= 0 && win.get_monitor() !== index) {
+            this._leaveZone(win);
+            return;
+        }
         if (index >= 0)
             this._placeZone(win, this._monitor(index), entry.zone, entry.prev);
     }
@@ -1828,6 +1866,11 @@ export default class TillingzExtension extends Extension {
             if (win !== except && entry.app === key && Number.isInteger(entry.slot))
                 claimed.add(entry.slot);
         }
+        // Les fenêtres du carrousel tiennent aussi leur place.
+        for (const [win, entry] of this._carousel?._memEntries ?? []) {
+            if (win !== except && entry.app === key && Number.isInteger(entry.slot))
+                claimed.add(entry.slot);
+        }
         return claimed;
     }
 
@@ -2047,8 +2090,9 @@ export default class TillingzExtension extends Extension {
         // Plein écran applicatif (un jeu) : laissé à l'application.
         if (!this._isManageable(win) || this._tracked.has(win) || win.is_fullscreen())
             return;
-        // Une règle de placement passe avant la mémoire des fenêtres.
-        const rule = this._placementRule(win);
+        // Une règle de placement passe avant la mémoire des fenêtres, mais
+        // seulement pour les fenêtres ouvertes au début de la session.
+        const rule = this._rulesActive() ? this._placementRule(win) : null;
         this._watchTitle(win, rule);
         if (rule && this._placeByRule(win, rule))
             return;
@@ -2082,6 +2126,15 @@ export default class TillingzExtension extends Extension {
         this._guardRestore(win);
     }
 
+    // Les règles ne valent que pour les fenêtres ouvertes dans les
+    // `placement-rules-window` premières secondes de la session : elles
+    // posent l'agencement de départ ; ensuite, une fenêtre suit la mémoire
+    // des fenêtres, et un déplacement fait par l'utilisateur est gardé.
+    _rulesActive() {
+        const s = this._settings.get_int('placement-rules-window');
+        return s > 0 && GLib.get_monotonic_time() - sessionStart < s * 1e6;
+    }
+
     // Règles de placement lues dans les réglages ([] si illisibles).
     _rules() {
         try {
@@ -2105,7 +2158,7 @@ export default class TillingzExtension extends Extension {
     // fois ; le suivi s'arrête aussi si l'utilisateur la déplace ou la
     // redimensionne à la souris.
     _watchTitle(win, applied) {
-        if (applied?.title || this._titleWatch.has(win))
+        if (applied?.title || this._titleWatch.has(win) || !this._rulesActive())
             return;
         const names = this._ruleNames(win);
         const waiting = this._rules().some(r => r && r.title && typeof r.target === 'string' &&
@@ -2113,8 +2166,13 @@ export default class TillingzExtension extends Extension {
         if (!waiting)
             return;
         const watch = {
+            monitor: -1, // écran retenu après la mise en place
             ids: [
                 win.connect('notify::title', () => {
+                    if (watch.monitor >= 0 && win.get_monitor() !== watch.monitor) {
+                        this._unwatchTitle(win);
+                        return;
+                    }
                     const rule = this._placementRule(win);
                     if (!rule?.title)
                         return;
@@ -2127,6 +2185,17 @@ export default class TillingzExtension extends Extension {
             grab: global.display.connect('grab-op-begin', (_d, w) => {
                 if (w === win)
                     this._unwatchTitle(win);
+            }),
+            // Changement d'écran après la mise en place (raccourci de GNOME,
+            // application) : il vient de l'utilisateur, il est gardé.
+            entered: global.display.connect('window-entered-monitor', (_d, index, w) => {
+                if (w === win && watch.monitor >= 0 && index !== watch.monitor)
+                    this._unwatchTitle(win);
+            }),
+            settle: GLib.timeout_add(GLib.PRIORITY_DEFAULT, TITLE_SETTLE_MS, () => {
+                watch.settle = 0;
+                watch.monitor = win.get_monitor();
+                return GLib.SOURCE_REMOVE;
             }),
             timer: GLib.timeout_add(GLib.PRIORITY_DEFAULT, TITLE_WAIT_MS, () => {
                 watch.timer = 0;
@@ -2145,8 +2214,11 @@ export default class TillingzExtension extends Extension {
         for (const id of watch.ids)
             win.disconnect(id);
         global.display.disconnect(watch.grab);
-        if (watch.timer)
-            GLib.source_remove(watch.timer);
+        global.display.disconnect(watch.entered);
+        for (const id of [watch.timer, watch.settle]) {
+            if (id)
+                GLib.source_remove(id);
+        }
     }
 
     // Première règle de `placement-rules` qui vaut pour la fenêtre, ou null.

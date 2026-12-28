@@ -134,10 +134,16 @@
       <summary>Part de l'écran prise par la zone de la fenêtre active</summary>
       <description>0 : désactivé, les coupures restent celles réglées. Sinon, sur chaque écran à zones (hors carrousel), la zone de la dernière fenêtre active prend cette part de chaque séparateur qui la sépare du reste ; au changement de focus, la proportion bascule, en direct. Les tailles minimales des fenêtres passent avant. La disposition enregistrée n'est pas modifiée.</description>
     </key>
+    <key name="placement-rules-window" type="i">
+      <range min="0" max="3600"/>
+      <default>60</default>
+      <summary>Durée (s) après le début de la session pendant laquelle les règles de placement valent</summary>
+      <description>Les règles posent l'agencement de départ : une fenêtre ouverte plus tard suit la mémoire des fenêtres. 0 : règles coupées.</description>
+    </key>
     <key name="placement-rules" type="s">
       <default>'[]'</default>
       <summary>Règles de placement des fenêtres qui s'ouvrent</summary>
-      <description>JSON : liste de règles {app, title, target}, essayées dans l'ordre ; la première qui vaut range la fenêtre, avant la mémoire des fenêtres. app : id de l'application (terminator, firefox_firefox.desktop…) ou classe de la fenêtre, sans tenir compte de la casse ; title : expression régulière sur le titre ; au moins l'un des deux. target : carousel, ou CONNECTEUR/zone (zone : a, b, ab… ou full ; sans zone, celle sous la fenêtre). Une cible absente (écran débranché, carrousel coupé) laisse la mémoire des fenêtres décider.</description>
+      <description>JSON : liste de règles {app, title, target}, essayées dans l'ordre pour chaque fenêtre ouverte au début de la session (placement-rules-window) ; la première qui vaut range la fenêtre, avant la mémoire des fenêtres. app : id de l'application (terminator, firefox_firefox.desktop…) ou classe de la fenêtre, sans tenir compte de la casse ; title : expression régulière sur le titre ; au moins l'un des deux. target : carousel, ou CONNECTEUR/zone (zone : a, b, ab… ou full ; sans zone, celle sous la fenêtre). Une cible absente (écran débranché, carrousel coupé) laisse la mémoire des fenêtres décider.</description>
     </key>
     <key name="window-memory" type="s">
       <default>'{}'</default>

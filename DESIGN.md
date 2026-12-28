@@ -463,10 +463,27 @@ dynamique ».
   clones sont réduits par `min(largeur, hauteur)` et centrés dans leur place : ni tronqués
   ni débordants. Un aperçu est un `Clutter.Clone` vivant, pas une image figée.
 - **Règles de placement** (`placement-rules`, `_placementRule`, `_placeByRule`) : appliquées
-  dans `_restore`, avant la mémoire des fenêtres. Titre provisoire : `_watchTitle` suit
+  dans `_restore`, avant la mémoire des fenêtres, et seulement aux fenêtres ouvertes dans
+  les `placement-rules-window` secondes après le premier `enable()` du processus
+  (`sessionStart`, au niveau du module : le verrouillage d'écran désactive et réactive
+  l'extension sans la relancer). Une fenêtre de temps, et non « la première fenêtre de
+  chaque règle », parce qu'une application rouvre parfois plusieurs fenêtres (session de
+  Firefox) et qu'une fenêtre fermée puis rouverte dans la journée doit suivre la mémoire,
+  pas la règle. Demande de nzmonzmp : « je veux pouvoir conserver les deplacement de
+  fenetre vers l'autre écran (firefox en particulier) ». Titre provisoire : `_watchTitle` suit
   `notify::title` 20 s (`TITLE_WAIT_MS`) quand une règle à titre peut encore valoir ; à la
-  première correspondance, un seul placement, puis plus rien ; `grab-op-begin` sur la
-  fenêtre arrête le suivi, pour ne jamais reprendre une fenêtre que l'utilisateur a bougée.
+  première correspondance, un seul placement, puis plus rien. Le suivi s'arrête à tout geste
+  de l'utilisateur : `grab-op-begin` sur la fenêtre, un raccourci de tillingz sur la fenêtre
+  active, ou un changement d'écran après `TITLE_SETTLE_MS` (1,5 s, le temps de la mise en
+  place).
+- **Déplacements gardés et mémoire** : une fenêtre rangée qui change d'écran par un
+  raccourci de GNOME sort de la table (`_leaveZone`), y compris quand le changement d'écran
+  change aussi son espace de travail (espaces sur l'écran principal seulement :
+  `_onWorkspaceChanged` la ramenait sinon dans sa zone). Le carrousel retient ses fenêtres
+  dans la mémoire des fenêtres (écran du carrousel, zone `''`) ; une fenêtre qui passe des
+  zones au cercle ou l'inverse emporte sa place (`_carrySlot`, `takeSlot`), si bien que la
+  mémoire garde le dernier écran choisi, sans doublon. Les arrivées dans le cercle juste
+  après un changement d'écrans (3 s, écran débranché) ne sont pas retenues.
 - **Zone active agrandie** (`focus-ratio`, `_focusTree`) : les ratios du chemin de la zone
   active sont remplacés au calcul des zones (`_zones`) seulement, puis `fitTree` fait passer
   les tailles minimales avant ; la disposition enregistrée ne change pas, d'où le retour
@@ -561,6 +578,11 @@ dynamique ».
     2 s après passe dans le cercle ; une fenêtre « Signal » va dans la zone `b`.
 15. `focus-ratio` à 0,7 : le focus sur la fenêtre du bas lui donne 1344 px sur 1920, celui
     sur la fenêtre du haut les lui rend ; la disposition enregistrée reste à 0,808.
+16. Règles : une fenêtre envoyée sur l'autre écran puis ramenée avant que son titre change
+    n'est plus suivie ; son titre change ensuite sans qu'elle bouge, alors que sa jumelle
+    non déplacée est rangée par la règle à titre. La mémoire des fenêtres garde un seul
+    emplacement par fenêtre, dont le carrousel. Une fenêtre ouverte après la fenêtre de
+    temps suit la mémoire, pas la règle.
 
 ## 4. Implémentation (GNOME 46)
 

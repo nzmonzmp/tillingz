@@ -35,6 +35,9 @@ const INTER_OUT = 0.25;
 // Vérification après une rotation : sous Wayland, une application peut
 // ignorer le premier changement de taille.
 const RECHECK_MS = 400;
+// Après un changement d'écrans (µs), les fenêtres qui arrivent dans le
+// cercle n'y sont pas retenues par la mémoire des fenêtres.
+const MONITORS_SETTLE_US = 3e6;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const sameRect = (p, q) => Math.abs(p.x - q.x) <= 1 && Math.abs(p.y - q.y) <= 1 &&
@@ -149,6 +152,7 @@ export class Carousel {
         this._dragged = new Set(); // fenêtres déplacées à la souris
         this._mins = new Map(); // fenêtre → taille minimale apprise ici
         this._asked = new Map(); // fenêtre → {rect, at} : dernier cadre demandé
+        this._memEntries = new Map(); // fenêtre → place dans la mémoire des fenêtres
         this._signals = [];
         this._full = false;
         this._grabbing = false;
@@ -174,7 +178,11 @@ export class Carousel {
             this.queueSync();
         });
         on(global.workspace_manager, 'active-workspace-changed', queue);
-        on(global.backend.get_monitor_manager(), 'monitors-changed', queue);
+        this._monitorsChangedAt = 0;
+        on(global.backend.get_monitor_manager(), 'monitors-changed', () => {
+            this._monitorsChangedAt = GLib.get_monotonic_time();
+            queue();
+        });
         for (const key of ['carousel-enabled', 'carousel-monitor', 'carousel-front-height',
             'carousel-neighbor-width'])
             on(this._settings, `changed::${key}`, queue);
@@ -197,6 +205,7 @@ export class Carousel {
         this._dragged = null;
         this._mins = null;
         this._asked = null;
+        this._memEntries = null;
         this._settings = null;
     }
 
@@ -320,8 +329,10 @@ export class Carousel {
         const index = this.monitorIndex();
         if (index < 0)
             return;
-        if (this._ext._tracked?.has(win))
+        if (this._ext._tracked?.has(win)) {
+            this._carrySlot(win);
             this._ext._untrack(win);
+        }
         if (win.is_fullscreen())
             win.unmake_fullscreen();
         if (win.get_monitor() !== index) {
@@ -397,8 +408,10 @@ export class Carousel {
         const ext = this._ext;
         // Les fenêtres rangées dans des zones sur cet écran en sortent.
         for (const [win, entry] of [...ext._tracked ?? []]) {
-            if (ext._indexOf(entry.connector) === index)
+            if (ext._indexOf(entry.connector) === index) {
+                this._carrySlot(win);
                 ext._untrack(win);
+            }
         }
         if (index !== this._index) {
             this._teardown();
@@ -422,8 +435,10 @@ export class Carousel {
             this._lastFront.delete(ws);
             return;
         }
-        for (const w of members)
+        for (const w of members) {
             this._watch(w);
+            this._remember(w, index);
+        }
 
         const wa = ext._monitor(index).workArea;
         const geo = carouselGeometry(wa, this._frontWidth(index, wa),
@@ -481,6 +496,48 @@ export class Carousel {
                 return GLib.SOURCE_REMOVE;
             });
         }
+    }
+
+    // Mémoire des fenêtres : une fenêtre du cercle y est retenue sur l'écran
+    // du carrousel (zone ''), à la place qu'elle avait dans une zone si elle
+    // en vient. Elle s'y rouvrira donc ; et sortie vers une zone, elle y
+    // emporte cette place (takeSlot), si bien que le dernier écran choisi par
+    // l'utilisateur est celui qu'elle retrouve.
+    _remember(win, index) {
+        const ext = this._ext;
+        const connector = ext._monitor(index)?.connector;
+        let e = this._memEntries.get(win);
+        if (!e) {
+            const app = ext._appKey(win);
+            if (!app)
+                return;
+            e = {app};
+            this._memEntries.set(win, e);
+        }
+        if (!connector || e.connector === connector)
+            return;
+        e.connector = connector;
+        e.zone = '';
+        // Arrivée juste après un changement d'écrans (écran débranché) : ce
+        // n'est pas un choix de l'utilisateur, la mémoire n'en garde rien.
+        if (GLib.get_monotonic_time() - this._monitorsChangedAt < MONITORS_SETTLE_US)
+            return;
+        ext._remember(win, e);
+    }
+
+    _carrySlot(win) {
+        const slot = this._ext._tracked?.get(win)?.slot;
+        const app = this._ext._appKey(win);
+        if (app && Number.isInteger(slot))
+            this._memEntries?.set(win, {app, slot});
+    }
+
+    // Place de la fenêtre dans la mémoire, rendue quand elle entre dans une
+    // zone (_track), ou undefined.
+    takeSlot(win) {
+        const e = this._memEntries?.get(win);
+        this._memEntries?.delete(win);
+        return e?.slot;
     }
 
     // Fenêtre sortie du cercle vers un autre écran sans passer par
@@ -787,6 +844,7 @@ export class Carousel {
                 this._hidden.delete(win);
                 this._mins.delete(win);
                 this._asked.delete(win);
+                this._memEntries.delete(win);
                 const clone = this._clones.get(win);
                 clone?.destroy();
                 this._clones.delete(win);

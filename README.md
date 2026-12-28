@@ -320,9 +320,12 @@ contenu des fenêtres.
 
 ### Règles de placement
 
-Pour qu'une fenêtre aille toujours au même endroit à son ouverture (au login par exemple),
-des règles passent avant la mémoire des fenêtres. Réglage `placement-rules` : une liste JSON,
-essayée dans l'ordre ; la première qui vaut range la fenêtre.
+Pour poser l'agencement de départ d'une session, des règles rangent les fenêtres qui
+s'ouvrent dans les premières secondes (`placement-rules-window`, 60 s par défaut, comptées
+depuis le démarrage de GNOME Shell ; un verrouillage d'écran ne les relance pas). Elles
+passent alors avant la mémoire des fenêtres. Une fenêtre ouverte plus tard suit la mémoire
+des fenêtres, sans règle. Réglage `placement-rules` : une liste JSON, essayée dans l'ordre ;
+la première qui vaut range la fenêtre.
 
 ```json
 [
@@ -340,8 +343,12 @@ essayée dans l'ordre ; la première qui vaut range la fenêtre.
 - **Titre provisoire** : beaucoup d'applications posent d'abord un titre générique
   (« Mozilla Firefox ») avant celui de la page. Une fenêtre rangée sans règle à titre est
   suivie 20 s : si son titre correspond alors à une règle à titre, elle est rangée selon
-  elle, une seule fois. Le suivi s'arrête dès qu'on la déplace ou la redimensionne à la
-  souris.
+  elle, une seule fois. Le suivi s'arrête dès que l'utilisateur la range lui-même : souris,
+  raccourci de tillingz, ou changement d'écran (raccourci de GNOME compris).
+- **Déplacements gardés** : une fenêtre envoyée sur l'autre écran par l'utilisateur n'est
+  jamais ramenée par une règle, et la mémoire des fenêtres retient ce nouvel écran (le
+  carrousel compris) : c'est là qu'elle se rouvrira hors de la fenêtre de temps des règles.
+  Au login suivant, les règles repassent avant la mémoire.
 - Deux fenêtres d'une même application se distinguent par leur titre : pour un terminal,
   un titre fixé à son lancement (Terminator : `-T`, que les titres posés par le shell ne
   remplacent pas).
@@ -381,7 +388,8 @@ disponibles :
   gauche), la hauteur de la fenêtre de devant et la largeur des deux voisines ;
 - **Disposition** : aussi la zone active agrandie (`focus-ratio`) ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
-- **Règles de placement** : la liste JSON, vérifiée avant d'être enregistrée ;
+- **Règles de placement** : la liste JSON, vérifiée avant d'être enregistrée (sa durée,
+  `placement-rules-window`, se règle en ligne de commande) ;
 - **Dispositions mémorisées** : les zones de chaque écran sur chaque espace de travail, avec un retour à la disposition
   par défaut écran par écran ou pour tous ;
 - **Raccourcis** : tous, au format GTK (`<Super>o`), plusieurs séparés par des virgules.
