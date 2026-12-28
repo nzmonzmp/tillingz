@@ -83,6 +83,21 @@
       <summary>Focus sur la fenêtre de droite</summary>
     </key>
 
+    <key name="carousel-toggle" type="as">
+      <default><![CDATA[['<Super>c']]]></default>
+      <summary>Activer / couper le carrousel</summary>
+    </key>
+    <key name="carousel-next" type="as">
+      <default><![CDATA[[]]]></default>
+      <summary>Carrousel : la fenêtre suivante passe devant</summary>
+      <description>En plus de move-up (Super+O), qui fait de même quand la fenêtre active est dans le carrousel.</description>
+    </key>
+    <key name="carousel-previous" type="as">
+      <default><![CDATA[[]]]></default>
+      <summary>Carrousel : la fenêtre précédente passe devant</summary>
+      <description>En plus de move-down (Super+L), qui fait de même quand la fenêtre active est dans le carrousel.</description>
+    </key>
+
     <!-- Réglages -->
     <key name="layouts" type="s">
       <default>'[]'</default>
@@ -117,6 +132,29 @@
       <default>'{}'</default>
       <summary>Zones et taille minimale mémorisées par application</summary>
       <description>JSON : id d'application → {slots: [{connector, zone} ou null…], last: indice de la dernière place utilisée, min: {width, height} (facultatif, en pixels)}. zone est le chemin de la zone (a, b, ab…) ou full.</description>
+    </key>
+
+    <key name="carousel-enabled" type="b">
+      <default>false</default>
+      <summary>Carrousel actif</summary>
+      <description>Sur l'écran du carrousel, une fenêtre au premier plan et les autres sur un cercle en perspective, à la place des zones.</description>
+    </key>
+    <key name="carousel-monitor" type="s">
+      <default>''</default>
+      <summary>Connecteur de l'écran du carrousel</summary>
+      <description>Vide : l'écran paysage le plus à gauche. Un connecteur absent coupe le carrousel ; les autres écrans gardent leurs zones.</description>
+    </key>
+    <key name="carousel-front-height" type="d">
+      <range min="0.3" max="1"/>
+      <default>0.7</default>
+      <summary>Hauteur de la fenêtre de devant, en part de la zone de travail</summary>
+      <description>La fenêtre de devant est posée en bas. La place au-dessus laisse voir le fond du cercle, autour du point de fuite. À 1, seuls les côtés du cercle sont visibles.</description>
+    </key>
+    <key name="carousel-neighbor-width" type="d">
+      <range min="0.34" max="0.5"/>
+      <default>0.36</default>
+      <summary>Largeur des deux voisines de la fenêtre de devant, en part de la largeur de l'écran</summary>
+      <description>Au moins un tiers. Les voisines sont placées sur le cercle de sorte que la moitié de leur hauteur se voie au-dessus de la fenêtre de devant.</description>
     </key>
 
     <!-- Interne -->

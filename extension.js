@@ -15,6 +15,8 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Carousel} from './carousel.js';
+
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
 const ZONE_FLOOR_PX = 100;
 // Délais (ms) des vérifications après un placement. Ils s'allongent : une
@@ -407,10 +409,16 @@ export default class TillingzExtension extends Extension {
         this._connect(this._settings, 'changed::orientation-overrides',
             () => this._onOverridesChanged());
 
+        this._carousel = new Carousel(this, {isMaximized, isMaximizedAny, maximize, unmaximize});
+        this._carousel.enable();
+
         this._refreshConnectors();
     }
 
     disable() {
+        this._carousel?.disable();
+        this._carousel = null;
+
         for (const name of this._keys)
             Main.wm.removeKeybinding(name);
         this._keys = [];
@@ -503,10 +511,30 @@ export default class TillingzExtension extends Extension {
             'focus-left': () => this._focusDirection('left'),
             'focus-down': () => this._focusDirection('down'),
             'focus-right': () => this._focusDirection('right'),
+            'carousel-toggle': () => {
+                this._settings.set_boolean('carousel-enabled',
+                    !this._settings.get_boolean('carousel-enabled'));
+                return false;
+            },
+            'carousel-next': () => {
+                this._carousel?.rotate(1);
+                return false;
+            },
+            'carousel-previous': () => {
+                this._carousel?.rotate(-1);
+                return false;
+            },
         };
+        // Sans objet sur l'écran du carrousel, qui n'a pas de zones.
+        const gridOnly = new Set(['separator-up', 'separator-left', 'separator-down',
+            'separator-right', 'ratio-reset', 'show-grid', 'split-vertical',
+            'split-horizontal', 'unsplit-vertical', 'unsplit-horizontal']);
         for (const [name, handler] of Object.entries(actions)) {
             Main.wm.addKeybinding(name, this._settings,
                 Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => {
+                    if (gridOnly.has(name) &&
+                        this._carousel?.isMember(global.display.focus_window))
+                        return;
                     // false : action faite hors de la grille, qu'on n'affiche pas.
                     if (handler() !== false)
                         this._holdGrid();
@@ -550,6 +578,7 @@ export default class TillingzExtension extends Extension {
                 }
                 this._reapplyAll();
                 this._adoptWindows();
+                this._carousel?.queueSync();
             });
     }
 
@@ -1094,6 +1123,9 @@ export default class TillingzExtension extends Extension {
     // tout l'écran (maximisée ou en plein écran) : la grille, cachée
     // derrière elle, n'est pas affichée.
     _screenCovered(mon, ws) {
+        // L'écran du carrousel n'a pas de grille.
+        if (this._carousel?.owns(mon.index))
+            return true;
         const space = global.workspace_manager.get_workspace_by_index(ws);
         if (!space)
             return false;
@@ -1588,6 +1620,12 @@ export default class TillingzExtension extends Extension {
     // alors toutes les fenêtres, celle-ci comprise), ou la fenêtre part sur
     // un autre écran si celui-ci n'y suffit pas.
     _placeZone(win, mon, path, prev = null) {
+        // L'écran du carrousel n'a pas de zones : la fenêtre entre dans le
+        // cercle, devant.
+        if (this._carousel?.owns(mon.index)) {
+            this._carousel.adopt(win);
+            return;
+        }
         const ws = this._wsOf(win);
         const tree = this._layout(mon, ws);
         const p = normalizePath(tree, path);
@@ -1627,7 +1665,8 @@ export default class TillingzExtension extends Extension {
     _adoptWindows() {
         for (const actor of global.get_window_actors()) {
             const win = actor.get_meta_window();
-            if (!this._isManageable(win) || this._tracked.has(win) || isMaximizedAny(win))
+            if (!this._isManageable(win) || this._tracked.has(win) || isMaximizedAny(win) ||
+                this._carousel?.owns(win.get_monitor()))
                 continue;
             const zones = this._allZones(this._wsOf(win));
             const frame = win.get_frame_rect();
@@ -1930,6 +1969,8 @@ export default class TillingzExtension extends Extension {
     }
 
     _restore(win) {
+        // Fenêtre qui s'ouvre sur l'écran du carrousel : il la prend.
+        this._carousel?.queueSync();
         if (!this._tracked || !this._settings.get_boolean('remember-windows'))
             return;
         // Plein écran applicatif (un jeu) : laissé à l'application.
@@ -2005,6 +2046,10 @@ export default class TillingzExtension extends Extension {
     // -------------------------------------------------------------- actions
 
     _expand(win, mon, prev) {
+        if (this._carousel?.owns(mon.index)) {
+            this._carousel.adopt(win);
+            return;
+        }
         this._track(win, mon.connector, 'full', prev);
         this._maximizeOn(win, mon);
     }
@@ -2044,6 +2089,8 @@ export default class TillingzExtension extends Extension {
             this._moveFullscreen(fullscreen, dir);
             return false;
         }
+        if (this._carousel?.isMember(fullscreen))
+            return this._moveCarousel(fullscreen, dir);
         const win = this._focused();
         if (!win)
             return;
@@ -2108,6 +2155,25 @@ export default class TillingzExtension extends Extension {
             this._placeZone(win, target.mon, target.path);
     }
 
+    // Fenêtre du carrousel : ↑ fait passer la suivante devant, ↓ la
+    // précédente ; ← → l'envoient dans la zone la plus proche de l'écran
+    // voisin dans cette direction, où elle quitte le cercle.
+    _moveCarousel(win, dir) {
+        if (dir === 'up' || dir === 'down') {
+            this._carousel.rotate(dir === 'up' ? 1 : -1);
+            return false;
+        }
+        const index = win.get_monitor();
+        const mon = this._monitor(index);
+        const tol = 2 * this._settings.get_int('gap') + 2;
+        const candidates = this._allZones().filter(z => z.mon.index !== index);
+        const target = nearestInDirection(mon.workArea, candidates, dir,
+            center(win.get_frame_rect()), tol);
+        if (target)
+            this._placeZone(win, target.mon, target.path);
+        return target ? undefined : false;
+    }
+
     // Une fenêtre en plein écran (un jeu, une vidéo) ne passe pas par la
     // grille : elle change d'écran, vers l'écran voisin dans la direction,
     // et reste en plein écran. Sans écran voisin, rien ne change. Elle n'est
@@ -2132,6 +2198,12 @@ export default class TillingzExtension extends Extension {
         const win = this._focused();
         if (!win)
             return;
+        // Carrousel : la fenêtre de devant passe en plein écran, et revient
+        // au cercle.
+        if (this._carousel?.isMember(win)) {
+            this._carousel.toggleFull();
+            return false;
+        }
         const entry = this._entry(win);
         const ref = center(win.get_frame_rect());
 

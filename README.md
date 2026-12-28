@@ -17,6 +17,8 @@ pas reste une fenêtre GNOME ordinaire.
 - **Glisser-déposer contre un bord** d'écran, avec un aperçu de la zone visée.
 - **Mémoire des fenêtres** : une fenêtre qui s'ouvre (terminal, Firefox et sa session…)
   reprend la zone où son application était rangée, même après une reconnexion.
+- **Carrousel**, en option, sur un écran paysage : une fenêtre devant, les autres en
+  arrière-plan sur un cercle en perspective, que l'on fait tourner au clavier.
 
 ## Compatibilité
 
@@ -130,8 +132,11 @@ split. Les flèches marchent aussi.
 | Uniformiser les zones de l'écran | `Super + U` | — |
 | Focus vers la fenêtre ↑ / ← / ↓ / → | `Super + Alt + O / K / L / M` | `Super + Alt + ↑ / ← / ↓ / →` |
 | Bascule plein écran / position précédente | `Super + J` | — |
+| Activer / couper le carrousel | `Super + C` | — |
 
-Tous les raccourcis se changent dans les préférences.
+Sur l'écran du carrousel, `Super + O` / `Super + L` font tourner le cercle et `Super + J`
+bascule plein écran ↔ cercle (voir [Carrousel](#carrousel)). Tous les raccourcis se changent
+dans les préférences.
 
 **Déplacer une fenêtre**
 
@@ -196,6 +201,62 @@ trop petite l'agrandit avant même d'y être posée.
 
 **Focus** : il passe à la fenêtre visible la plus proche dans la direction demandée, tous
 écrans confondus. À égalité, la plus récemment utilisée gagne.
+
+### Carrousel
+
+Un mode pour un écran, qui y remplace les zones ; les autres écrans gardent les leurs. Il
+est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
+
+- **Écran du carrousel** : réglage `carousel-monitor`, le connecteur de l'écran (`HDMI-2`,
+  `DP-1`… ; liste dans les préférences). Vide (défaut) :
+  l'écran paysage le plus à gauche. Un connecteur absent coupe le carrousel.
+  ```sh
+  gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io/schemas \
+    set org.gnome.shell.extensions.tillingz carousel-monitor 'HDMI-2'
+  ```
+- **D'un écran à l'autre** : une fenêtre envoyée sur l'écran du carrousel (raccourci de
+  tillingz ou de GNOME, souris, mémoire des fenêtres) entre dans le cercle, devant. Une
+  fenêtre qui en sort au clavier va dans une zone de l'écran voisin ; par le raccourci de
+  GNOME `Super + Maj + ← / →`, dans la zone sous son centre ; à la souris, elle reste libre,
+  sauf lâchée contre un bord.
+
+
+- **Devant** : la fenêtre active de l'écran, de la largeur de l'écran portrait (1200 px pour
+  un écran portrait de 1200 × 1920), centrée et posée en bas. Sa hauteur est 70 % de l'écran
+  par défaut (réglable) : la place du dessus laisse voir le fond du cercle.
+- **Derrière** : les autres fenêtres de l'écran, plus petites, sur un cercle vu en
+  perspective qui fuit vers le milieu du bord haut de l'écran : leurs centres décrivent une
+  ellipse. Les deux voisines (la suivante à droite, la précédente à gauche) sont grandes :
+  36 % de la largeur de l'écran par défaut (réglable, au moins un tiers), la moitié de leur
+  hauteur au-dessus de la fenêtre de devant, un peu hors de l'écran sur les côtés. Plus haut
+  et plus près du milieu, une intermédiaire de chaque côté, un peu derrière la voisine ; en
+  haut au centre, contre le bord, la place du fond. Les places se remplissent dans cet
+  ordre : avec 2 fenêtres, seule la voisine de droite ; avec 3, les deux voisines ; puis les
+  intermédiaires, puis le fond. Elles restent vivantes : leur contenu se met à jour.
+- **Six fenêtres au plus** sont dessinées. À partir de 7, la place du centre montre une
+  fenêtre générique avec trois points translucides : elle tient lieu de toutes les autres.
+  Le cercle tourne quand même par toutes les fenêtres, dans l'ordre : elles sortent de la
+  fenêtre générique quand elles approchent. Un clic sur elle amène devant la première
+  qu'elle contient.
+
+| Action | Raccourci |
+|---|---|
+| La suivante passe devant | `Super + O` (↑) |
+| La précédente passe devant | `Super + L` (↓) |
+| Plein écran ↔ cercle (fenêtre de devant) | `Super + J` |
+| Sortir la fenêtre de devant vers l'écran voisin | `Super + K` / `Super + M` (← / →) |
+| Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
+| Activer / couper le carrousel | `Super + C` |
+
+Ce sont les raccourcis habituels de tillingz, qui changent de sens sur cet écran sans
+zones : ↑ ↓ font tourner le cercle, ← → passent d'un écran à l'autre. Aucun raccourci
+d'application n'est pris : `Ctrl + Tab` reste aux onglets. En plein écran, `Super + O` /
+`Super + L` font aussi tourner : la suivante passe devant, en plein écran.
+
+Cliquer une fenêtre du cercle la fait passer devant, mais rien ne l'exige : le clavier suffit.
+Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi devant, et une
+fenêtre qui s'ouvre sur cet écran arrive devant, juste après l'ancienne : `Super + L` y ramène.
+Couper le carrousel rend toutes les fenêtres visibles, à leur place de devant.
 
 ### Souris
 
@@ -269,6 +330,8 @@ disponibles :
 - **Coupure des écrans** : pour chaque écran, sens de la première coupure : automatique,
   gauche / droite ou haut / bas.
   Les fenêtres rangées sur cet écran sont replacées tout de suite ;
+- **Carrousel** : l'activer, choisir son écran (automatique : l'écran paysage le plus à
+  gauche), la hauteur de la fenêtre de devant et la largeur des deux voisines ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
 - **Dispositions mémorisées** : les zones de chaque écran sur chaque espace de travail, avec un retour à la disposition
   par défaut écran par écran ou pour tous ;
@@ -313,13 +376,14 @@ dans un GNOME Shell sans écran, sans toucher à la session en cours, sont dans
 | Fichier | Rôle |
 |---|---|
 | `metadata.json`, `extension.js` | l'extension (module ESM, GNOME 46 à 50) |
+| `carousel.js` | le carrousel |
 | `prefs.js` | fenêtre de préférences (libadwaita) |
 | `schemas/…gschema.xml` | réglages et raccourcis |
 | `install.sh`, `uninstall.sh` | installation, raccourcis en conflit, restauration |
 
 ## Licence
 
-- **Code** (`extension.js`, `prefs.js`, `schemas/`, `install.sh`, `uninstall.sh`,
+- **Code** (`extension.js`, `carousel.js`, `prefs.js`, `schemas/`, `install.sh`, `uninstall.sh`,
   `metadata.json`) : [GNU GPL version 2 ou ultérieure](LICENSE) (`GPL-2.0-or-later`), comme
   GNOME Shell.
 - **Documentation** (`README.md`, `DESIGN.md`) : [Creative Commons Attribution - Partage dans

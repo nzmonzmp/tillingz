@@ -329,6 +329,205 @@ terminal capable de descendre bien plus bas.
   tableau du §2 avec deux zones par écran.
 - **Coupure de l'écran** (`orientation-overrides`) : elle fixe le sens de la racine.
 
+### Carrousel (ajout du 2026-12-21)
+
+**Demande** (mot pour mot) : « fait une UI pour l'écran de gauche (paysage). Je veux une
+fenetre au premier plan qui prend la largeur de l'écran portrait. les fenetres suivantes
+sont visibles en plus petit, en arriere plan. Leurs positions sont placés autour d'un
+cerles en perspective du point de fuite premier placé au trois quart haut du milieu de
+l'écran. avec ctr+tab ou ctrl+shift+tab on circule dans le cercle. Les suivantes doivent
+être visibles avec une taille minimale d'un tiers de l'écran de large. ensuite on suit le
+cercle deformé au point de fuite. Avec un raccourci habilement choisi et simple a faire sur
+le corne, je veux passer en plein écran. Le meme raccourci revien au mode circulaire. »
+Précisions ensuite : `Ctrl+Tab` n'était pas un bon choix (trouver mieux) ; rien ne doit
+exiger la souris (elle reste pour le navigateur) ; cliquer une fenêtre du cercle l'amène
+devant. Puis, après un premier essai : le point de fuite passe au **milieu du bord haut**
+de l'écran (au lieu du quart de la hauteur). Puis : « la fenetre 2 et 6 doivent etres
+encore plus grosses et on voit la moitié de leur hauteur en les placant plus loin sur le
+cercle » (2 et 6 étaient les deux voisines). Puis : « fais en sorte qu'au maximum, il y
+ait 6 fenetres maximum affichées. Celle au dessus de fenetre 1, au centre, affiche trois
+point translucides dans une fenetre un peu générique, qui contient les 6émes et + restantes. »
+Puis, le 2026-12-28 : « Quand je redemarre, je voudrais que tu lances des fenetres sur un
+carrousel qui prend la place du vieux tillingz sur l'ecran de gauche. pour l'écran de droite,
+conserve le tillingz horizontal de d'habitude ».
+
+**Lecture retenue**
+
+- Un mode propre à **un écran paysage**, l'écran du carrousel : réglage `carousel-monitor`
+  (connecteur), par défaut l'écran paysage le plus à gauche. Il remplace les zones de cet
+  écran ; les autres écrans gardent les leurs, et leurs dispositions mémorisées ne sont pas
+  touchées (celles de l'écran du carrousel non plus : elles reviennent quand on le coupe).
+  Un connecteur absent (écran débranché, faute de frappe) coupe le carrousel : tous les
+  écrans ont leurs zones, plutôt qu'un carrousel posé sur un écran que l'on n'a pas choisi.
+  Activé par `carousel-enabled` (préférences, ou `Super+C`), coupé par défaut : un tiers qui
+  installe tillingz garde les zones partout.
+- **Fenêtre de devant** : la fenêtre active de l'écran (la plus récemment utilisée, à
+  défaut). Largeur = largeur de l'écran portrait, lue à chaque fois (le plus large s'il y en
+  a plusieurs, 5/8 de la zone de travail sans écran portrait), centrée.
+  **Écart avec la lecture proposée (hauteur pleine)** : elle est posée en bas, à 70 % de la
+  hauteur (`carousel-front-height`, de 0.3 à 1). Avec une hauteur pleine, tout le fond du
+  cercle tomberait derrière elle : on ne verrait que deux bandes de 360 px sur les côtés.
+  À 70 %, le fond du cercle se voit au-dessus d'elle. À 1, on retrouve la hauteur pleine.
+- **Point de fuite** V : milieu du bord haut de la zone de travail (d'abord au quart de la
+  hauteur, déplacé à la demande de FMG le 2026-12-21). Le conteneur des clones les coupe au
+  bord de la zone de travail.
+- **Six places au plus**, dont **les centres sont sur un cercle vu en perspective** :
+  une ellipse qui passe en bas par le centre de la fenêtre de devant (angle 0) et en haut
+  par celui de la place du fond (angle π), sous V. Une place à l'angle φ et à l'échelle s a
+  son centre en y = ey + b cos φ et en x = milieu ± a sin φ × s / s1 : en perspective,
+  l'écart au milieu diminue avec l'éloignement. La taille diminue de devant vers le fond :
+  1200, 691, 307, 230 px ici. Les suivantes partent à droite, les précédentes à gauche.
+  - **Voisines** (la suivante, la précédente) : largeur `carousel-neighbor-width` de
+    l'écran, 0,36 par défaut (691 px ici), jamais moins d'un tiers. Angle où leur centre est
+    à la hauteur du haut de la fenêtre de devant (≈ 102° ici) : **la moitié de leur hauteur
+    se voit au-dessus d'elle**.
+  - **Intermédiaires** (la 2ᵉ suivante, la 2ᵉ précédente) : à 140°, 16 % de la largeur de
+    l'écran (307 px), plus haut et plus près du milieu. La demi-largeur a de l'ellipse est
+    juste assez grande pour qu'elles ne passent pas derrière les voisines ; puis, à la
+    demande de FMG (« les écarter un peu »), elles sont décalées vers l'extérieur d'un quart
+    de leur largeur (77 px) : elles passent un peu derrière les voisines (65 px de large sur
+    leur bas), et la fenêtre générique est entièrement dégagée entre elles.
+  - **Fond** : en haut au centre, 12 % de la largeur (230 × 145 px), touchant le bord haut
+    sous V. Avec 6 fenêtres, la 6ᵉ y est dessinée. À partir de 7, elle accueille une
+    **fenêtre générique** : un cadre neutre (fond gris sombre, barre de titre vide, coins
+    arrondis) avec trois points translucides, toujours visibles entre les deux
+    intermédiaires. Elle tient lieu de toutes les fenêtres qui ne sont pas dessinées, de la
+    3ᵉ suivante à la 3ᵉ précédente, dans l'ordre du cercle. Un clic l'amène sur la première
+    d'entre elles (la 3ᵉ suivante), qui passe devant. En tournant, une fenêtre qui devient
+    intermédiaire sort de la fenêtre générique (son clone part de là, en fondu), et celle qui
+    n'est plus dessinée y rentre ; avec 6 fenêtres ou moins, sortie et rentrée se font au
+    point de fuite.
+  - **Pourquoi les voisines sortent un peu de l'écran** (« je me demande si le cercle existe
+    encore », FMG) : la version précédente gardait les voisines contre les bords, à 768 px ;
+    il ne restait pour le fond que des bandes dans les coins et une boîte au centre, et
+    l'ensemble se lisait comme une grille. Pour que les centres décrivent une ellipse, les
+    intermédiaires doivent être plus hautes et plus près du milieu que les voisines, sans
+    passer derrière elles : il faut écarter les voisines. Elles passent à 36 % (691 px) et
+    sortent de l'écran de 107 px chacune (85 % visibles) ; leur moitié haute reste entière
+    au-dessus de la fenêtre de devant.
+  - Les plus proches sont dessinées au-dessus des plus lointaines. Calcul seul, sans GNOME :
+    `carouselGeometry()` de `carousel.js`.
+- **Tourner** : la suivante (à droite) ou la précédente (à gauche) passe devant ; elle reçoit
+  le focus. Toute fenêtre qui reçoit le focus autrement (`Alt+Tab`, dock, clic) passe aussi
+  devant. Une fenêtre qui s'ouvre sur l'écran, ou y arrive, entre dans le cercle juste après
+  celle de devant et passe devant.
+- **Plein écran ↔ cercle** : la fenêtre de devant est maximisée sur l'écran, le cercle
+  disparaît ; le même raccourci la ramène devant le cercle. En plein écran, tourner amène la
+  suivante en plein écran.
+
+**Technique : vraies fenêtres pour devant, clones pour le fond**
+
+| Solution | Pour | Contre |
+|---|---|---|
+| Déplacer et redimensionner les vraies fenêtres (`move_resize_frame`) | fenêtres vivantes et cliquables | une fenêtre ne descend pas sous sa taille minimale (Firefox ≈ 450 px : le fond à 330 px est impossible) ; chaque rotation redimensionne toutes les fenêtres (l'application se redessine, Wayland peut ignorer une demande) ; pas d'animation fluide |
+| Transformer les acteurs des vraies fenêtres (échelle, translation) | vraie perspective, vivantes | sous Xwayland, le serveur X ne connaît pas la transformation : les clics tombent ailleurs ; GNOME anime lui-même ces acteurs |
+| **Mixte, retenue** : devant, la vraie fenêtre ; au fond, des `Clutter.Clone` mis à l'échelle | vraie perspective et toute petite taille ; les clones sont vivants (ils suivent le contenu) ; une rotation ne redimensionne rien | un clone ne reçoit pas le clavier : il faut faire passer la fenêtre devant pour l'utiliser, ce que veut justement le carrousel |
+
+- Toutes les fenêtres du cercle ont **le même cadre** : celui de devant. Une rotation ne
+  change donc la taille d'aucune fenêtre : celle qui passe devant est déjà à la bonne
+  taille. La fenêtre de devant est montrée ; celles du fond sont **cachées**
+  (`actor.hide()`), et leurs clones sont posés sur le cercle.
+- Pourquoi cacher plutôt que rendre transparent : mutter ne peint pas la partie d'une
+  fenêtre recouverte par une autre (culling de `MetaWindowGroup`), et un clone placé parmi
+  les fenêtres hérite de ce découpage : il ne montrait que l'ombre de la fenêtre. Un acteur
+  masqué est exclu du découpage, et un clone peint quand même sa source masquée. Masquée,
+  une fenêtre de fond ne reçoit pas non plus la souris. Si mutter la remontre (changement
+  d'espace de travail), elle est recachée.
+- Les clones sont dans un conteneur de `global.window_group`, découpé à la zone de travail
+  de l'écran (rien ne déborde sur l'écran voisin), placé **juste sous la fenêtre de devant**.
+  mutter réordonne les fenêtres à chaque changement d'empilement et ferait passer le
+  conteneur au-dessus d'elles : il est replacé à chaque signal `restacked`.
+- Animations (250 ms, `ease`) : les clones glissent vers leur nouvelle place ; celle qui
+  passe devant part de la place de son clone (translation et échelle de son acteur, ramenées
+  à zéro) ; celle qui quitte le devant part de sa place réelle.
+- **Clic** : un clone est réactif ; un clic active sa fenêtre, qui passe devant (le cercle
+  tourne jusqu'à elle). Rien ne l'exige : tout se fait au clavier.
+- **Avec les zones** : l'écran du carrousel n'a plus de zones. Ses fenêtres rangées sortent
+  de la table de suivi ; `_placeZone` et `_expand` vers cet écran (déplacement au clavier,
+  mémoire des fenêtres, `_findRoom`, lâcher contre un bord) font entrer la fenêtre dans le
+  cercle (`Carousel.adopt`). La grille n'y est jamais affichée (`_screenCovered`), et les
+  raccourcis de séparateurs et de coupure n'y font rien. Une fenêtre en cours de mesure
+  (`_probeMinSize`) n'entre dans le cercle qu'après (`_restore` relance la mise en place).
+  Les fenêtres en plein écran applicatif (jeu, `F11`) et les dialogues restent hors du
+  cercle.
+- **Entrer dans le cercle depuis un autre écran** : `adopt` pose d'abord la fenêtre à la
+  place de devant, puis l'envoie sur l'écran si besoin. `move_to_monitor` seul ne suffit
+  pas : mutter laisse sur son écran une fenêtre plus haute que la zone de travail du
+  carrousel (une zone de l'écran portrait, 1551 px de haut).
+- **Sortir du cercle vers un autre écran** : au clavier (`Super+K` / `Super+M`), la fenêtre
+  va dans la zone la plus proche de l'écran voisin (`_moveCarousel`). Sortie autrement
+  (raccourci de GNOME `Super+Maj+←/→`, application qui se déplace), elle entre dans la zone
+  de son nouvel écran sous son centre (`_releaseLeavers`, qui retient l'écran de chaque
+  fenêtre du cercle au dernier placement). Déplacée à la souris (`grab-op-begin`), elle
+  reste libre, comme toute fenêtre déplacée à la souris, sauf lâchée contre un bord.
+- Couper le carrousel (ou l'extension) rend tout : fenêtres montrées, transformations
+  remises à zéro, clones détruits ; les fenêtres restent au cadre de devant.
+
+**Raccourcis et clavier Corne**
+
+- **`Ctrl+Tab` écarté**. Un raccourci global de mutter prend la touche partout et
+  définitivement : un gestionnaire de `Main.wm.addKeybinding` ne peut pas rendre la touche à
+  l'application. On ne pourrait que l'ajouter et le retirer selon la fenêtre active ; même
+  ainsi, la fenêtre de devant (Firefox, VS Code, un terminal) perdrait son changement
+  d'onglet, justement là où on travaille.
+- **Tourner : `Super+O` (↑, la suivante) et `Super+L` (↓, la précédente)**, les raccourcis
+  « fenêtre vers la zone du haut / du bas » de tillingz. L'écran du carrousel n'a pas de
+  zones : ↑ ↓ y sont libres et deviennent « vers le fond / vers soi » ; ← → gardent leur
+  sens, passer d'un écran à l'autre (sortir la fenêtre de devant du cercle, ou y faire
+  entrer une fenêtre). Sur le Corne : pouce gauche sur Super, annulaire droit sur `O`
+  (rangée du haut) ou `L` (rangée de repos), sur la couche de base, sans changer de couche :
+  le geste « Super + lettre » recommandé au §3, avec les réflexes des flèches de la couche
+  Nav. Super est réservé au gestionnaire de fenêtres : aucune application ne le perd. Des
+  raccourcis propres (`carousel-next`, `carousel-previous`, vides par défaut) permettent
+  d'en ajouter d'autres.
+- **Plein écran ↔ cercle : `Super+J`**, la bascule plein écran déjà connue de tillingz :
+  index droit sur la rangée de repos, et le même raccourci revient au cercle, comme demandé.
+- **Activer / couper : `Super+C`** (C comme carrousel), libre dans GNOME 46 (vérifié sur
+  la machine : `Super+A/D/H/N/S/V` et `Super+1..3` sont pris, pas `Super+C`). Main gauche
+  seule : pouce sur Super, majeur sur `C`.
+- **Pistes écartées** : la molette ou un bouton de la souris (FMG veut le clavier seul) ;
+  un mode modal (une touche ouvre le cercle, des touches simples le font tourner) : un état
+  de plus à garder en tête, pour le même nombre de touches que `Super+O`. Une touche dédiée
+  sur le Corne n'est pas nécessaire ; si le besoin vient, une combinaison ZMK (deux touches
+  pressées ensemble) qui envoie `Super+O` est la piste à proposer à zmk-config.
+
+**Critères d'acceptation** (vérifiés dans le Shell sans écran, deux écrans virtuels
+1920 × 1080 et 1200 × 1920, fenêtres GTK de test, raccourcis tapés par un clavier virtuel)
+
+1. Carrousel actif, fenêtres envoyées sur l'écran paysage : celle qui a le focus est
+   devant, 1200 × 756 px, centrée, posée en bas ; les autres sont cachées, à son cadre, et
+   leurs clones sont sur le cercle. Avec 9 fenêtres : voisines de 691 px (36 %), de 106 à
+   541 px de haut, la moitié au-dessus de la fenêtre de devant, sortant de 107 px de chaque
+   côté ; intermédiaires de 307 px, de 49 à 243 px de haut, un peu derrière les voisines
+   (65 px) ; fenêtre générique de 230 × 145 px en haut au centre, touchant le bord haut,
+   entièrement visible. Avec 6 fenêtres, la 6ᵉ est au fond, sans fenêtre générique.
+   Petits nombres : 2 fenêtres, devant et la voisine de droite ; 3, devant et les deux
+   voisines ; 4, plus l'intermédiaire de droite ; 5, plus celle de gauche.
+2. `Super+O` fait passer la suivante devant, `Super+L` la précédente ; le cercle tourne.
+3. `Super+J` maximise la fenêtre de devant et retire le cercle ; `Super+O` y amène la
+   suivante en plein écran ; `Super+J` revient au cercle.
+4. Un clic sur un clone (voisine ou fond) fait passer sa fenêtre devant. Un clic sur la
+   fenêtre générique fait passer devant la première fenêtre qu'elle contient ; après
+   `Super+O` puis `Super+L`, elle contient de nouveau les mêmes fenêtres. Fermer des
+   fenêtres jusqu'à 6 retire la fenêtre générique et dessine les 6.
+5. `Super+K` / `Super+M` vers l'écran portrait sort la fenêtre de devant du cercle et la
+   range dans une zone ; la direction opposée l'y fait revenir, devant, même quand elle
+   est plus haute que l'écran du carrousel.
+6. Une fenêtre qui s'ouvre sur l'écran du carrousel, mesurée ou non, arrive devant.
+7. Changer d'espace de travail et revenir garde le cercle.
+8. `Super+C` coupe le carrousel : toutes les fenêtres sont visibles, sans clone ; `Super+C`
+   le rétablit. Désactiver l'extension ne laisse ni clone, ni fenêtre cachée, ni
+   transformation.
+9. Les zones des autres écrans ne changent pas.
+10. Écrans rangés comme sur poseidon (paysage à gauche, x = 0, y = 384 ; portrait à droite,
+    x = 1920), dispositions mémorisées de l'utilisateur : le carrousel prend l'écran de
+    gauche, l'écran de droite garde sa coupure haut / bas (0,808).
+11. Une fenêtre du cercle envoyée sur l'écran portrait par `move_to_monitor` (comme le fait
+    `Super+Maj+→` de GNOME) y entre dans la zone sous son centre.
+12. `carousel-monitor` réglé sur l'écran portrait y déplace le carrousel ; un connecteur
+    absent le coupe ; vide, il revient à l'écran paysage. Désactiver puis réactiver
+    l'extension ne laisse aucune erreur dans le journal.
+
 ## 4. Implémentation (GNOME 46)
 
 - **Format** : extension ESM (GNOME ≥ 45). `metadata.json` avec `"shell-version": ["46"]`,
@@ -392,6 +591,11 @@ de GNOME.
     --virtual-monitor 1920x1080 --virtual-monitor 1200x1920
   ```
   Les clients se lancent avec `XDG_RUNTIME_DIR=$T/run WAYLAND_DISPLAY=tz-test`.
+  Pour piloter ce Shell (lire l'état, taper des raccourcis par un clavier virtuel
+  `Clutter.InputDeviceType.KEYBOARD_DEVICE`, faire une capture avec `Shell.Screenshot`),
+  une petite extension de test, activée seulement dans ce Shell, expose sur son bus de
+  session une méthode qui évalue du JavaScript ; `Eval` de GNOME Shell est refusé hors du
+  mode non sécurisé.
   Mutter range les écrans virtuels côte à côte, alignés en haut.
 - **Installation de développement** : lien symbolique du dépôt vers
   `~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io`. Sous Wayland, une
@@ -425,6 +629,7 @@ redimensionnement à la souris qui fait suivre la fenêtre voisine (le bonus du 
 5. Les ratios sont conservés après une déconnexion puis une reconnexion.
 6. Désactiver l'extension ne laisse ni raccourci ni signal actif, et `uninstall.sh`
    restaure les raccourcis GNOME d'origine.
+7. Carrousel : les critères de la section « Carrousel » du §3.
 
 ---
 

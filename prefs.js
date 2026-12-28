@@ -28,6 +28,9 @@ const SHORTCUTS = [
     ['focus-left', 'Focus sur la fenêtre de gauche'],
     ['focus-down', 'Focus sur la fenêtre du bas'],
     ['focus-right', 'Focus sur la fenêtre de droite'],
+    ['carousel-toggle', 'Activer / couper le carrousel'],
+    ['carousel-next', 'Carrousel : la suivante devant (en plus de Super+O)'],
+    ['carousel-previous', 'Carrousel : la précédente devant (en plus de Super+L)'],
 ];
 
 // Écrans branchés, lus comme le fait l'extension sur l'interface D-Bus de
@@ -147,8 +150,58 @@ export default class TillingzPreferences extends ExtensionPreferences {
                 cuts.add(row);
             }
         };
+        // Carrousel
+        const carousel = new Adw.PreferencesGroup({
+            title: 'Carrousel',
+            description: 'Sur un écran paysage : une fenêtre devant, de la largeur de l\'écran portrait, et les autres en arrière-plan sur un cercle en perspective. Super+O / Super+L font tourner le cercle, Super+J bascule plein écran ↔ cercle.',
+        });
+        const carouselOn = new Adw.SwitchRow({title: 'Carrousel actif'});
+        settings.bind('carousel-enabled', carouselOn, 'active', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(carouselOn);
+        const frontHeight = new Adw.SpinRow({
+            title: 'Hauteur de la fenêtre de devant',
+            subtitle: 'Part de la hauteur de l\'écran ; au-dessus, le fond du cercle',
+            digits: 2,
+            adjustment: new Gtk.Adjustment({lower: 0.3, upper: 1, step_increment: 0.05}),
+        });
+        settings.bind('carousel-front-height', frontHeight, 'value', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(frontHeight);
+        const neighborWidth = new Adw.SpinRow({
+            title: 'Largeur des deux voisines',
+            subtitle: 'Part de la largeur de l\'écran (au moins un tiers) ; la moitié de leur hauteur dépasse au-dessus de la fenêtre de devant',
+            digits: 2,
+            adjustment: new Gtk.Adjustment({lower: 0.34, upper: 0.5, step_increment: 0.02}),
+        });
+        settings.bind('carousel-neighbor-width', neighborWidth, 'value', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(neighborWidth);
+        let carouselMonitor = null;
+        const fillCarouselMonitor = monitors => {
+            if (carouselMonitor)
+                carousel.remove(carouselMonitor);
+            const current = settings.get_string('carousel-monitor');
+            const values = ['', ...monitors.map(m => m.connector)];
+            if (current && !values.includes(current))
+                values.push(current);
+            carouselMonitor = new Adw.ComboRow({
+                title: 'Écran du carrousel',
+                subtitle: 'Les autres écrans gardent leurs zones. Un écran absent coupe le carrousel.',
+                model: Gtk.StringList.new(values.map(v => v === ''
+                    ? 'Automatique (écran paysage le plus à gauche)'
+                    : v)),
+                selected: Math.max(0, values.indexOf(current)),
+            });
+            carouselMonitor.connect('notify::selected', () =>
+                settings.set_string('carousel-monitor', values[carouselMonitor.selected] ?? ''));
+            carousel.add(carouselMonitor);
+        };
+        page.add(carousel);
+
         fillCuts([]);
-        listMonitors().then(fillCuts).catch(e => console.warn(`tillingz: écrans introuvables : ${e.message}`));
+        fillCarouselMonitor([]);
+        listMonitors().then(monitors => {
+            fillCuts(monitors);
+            fillCarouselMonitor(monitors);
+        }).catch(e => console.warn(`tillingz: écrans introuvables : ${e.message}`));
 
         // Mémoire des fenêtres
         const memory = new Adw.PreferencesGroup({

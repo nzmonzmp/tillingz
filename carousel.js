@@ -1,0 +1,747 @@
+// SPDX-FileCopyrightText: 2026 nzmonzmp
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Carrousel : sur un écran paysage, une fenêtre au premier plan et les
+// autres en arrière-plan, plus petites, sur un cercle vu en perspective qui
+// fuit vers un point placé au milieu du bord haut de l'écran.
+// Voir DESIGN.md, « Carrousel ».
+//
+// Les fenêtres de fond sont de vraies fenêtres, posées exactement derrière
+// celle de devant (même cadre) et cachées ; on en montre des
+// clones (Clutter.Clone) mis à l'échelle et placés sur le cercle. Un clone
+// est vivant (il suit le contenu de sa fenêtre) et réagit au clic : la
+// fenêtre cliquée passe devant.
+
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import St from 'gi://St';
+
+// Durée (ms) d'une rotation.
+const MOVE_MS = 250;
+// Angle, sur le cercle, des deux intermédiaires (0 : devant, π : au fond).
+const INTER_ANGLE = 140 * Math.PI / 180;
+// Largeur des intermédiaires et de la place du fond, en part de la largeur
+// de l'écran.
+const INTER_WIDTH = 0.16;
+const BACK_WIDTH = 0.12;
+// Écart minimal (px) entre une intermédiaire et la voisine de son côté,
+// avant le décalage ci-dessous.
+const INTER_GAP = 12;
+// Les intermédiaires sont ensuite décalées vers l'extérieur d'une part de
+// leur largeur : elles passent un peu derrière les voisines, et le cercle
+// s'élargit en haut.
+const INTER_OUT = 0.25;
+// Vérification après une rotation : sous Wayland, une application peut
+// ignorer le premier changement de taille.
+const RECHECK_MS = 400;
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// Géométrie du carrousel, sans dépendance à GNOME (testable seule).
+// - wa : zone de travail de l'écran {x, y, width, height} ;
+// - frontWidth : largeur voulue de la fenêtre de devant (celle de l'écran
+//   portrait) ;
+// - heightRatio : hauteur de la fenêtre de devant, en part de la zone de
+//   travail ; elle est posée en bas ;
+// - neighborWidth : largeur des deux voisines, en part de la largeur de
+//   l'écran (au moins un tiers) ;
+// - n : nombre de fenêtres.
+// Six places au plus, dont les centres sont sur une ellipse : devant (en
+// bas), deux voisines, deux intermédiaires et, en haut au centre sous le
+// point de fuite, la place du fond.
+// Renvoie {front, vanish, slots, more} :
+// - slots[k - 1] est la place de la k-ième fenêtre après celle de devant,
+//   dans l'ordre du cercle ({k, side, phi, scale, rect}), ou null si elle
+//   n'est pas dessinée. Les suivantes (k = 1, 2) partent à droite, les
+//   précédentes à gauche (k = n - 1 est la voisine de gauche) ;
+// - more : à partir de 7 fenêtres, la fenêtre générique du centre, qui
+//   tient lieu des fenêtres k = 3 à n - 3 : {rect, scale, first: 3, count}.
+export function carouselGeometry(wa, frontWidth, heightRatio, neighborWidth, n) {
+    const fw = Math.round(Math.min(frontWidth, wa.width));
+    const fh = Math.round(clamp(heightRatio, 0.3, 1) * wa.height);
+    const front = {
+        x: Math.round(wa.x + (wa.width - fw) / 2),
+        y: wa.y + wa.height - fh,
+        width: fw,
+        height: fh,
+    };
+    // Point de fuite : milieu du bord haut de la zone de travail.
+    const vanish = {x: wa.x + wa.width / 2, y: wa.y};
+    // Échelles, de devant vers le fond : voisines (au moins un tiers de la
+    // largeur de l'écran), intermédiaires, place du fond.
+    const s1 = Math.min(1, Math.max(1 / 3, neighborWidth) * wa.width / fw);
+    const s2 = Math.min(s1, INTER_WIDTH * wa.width / fw);
+    const sB = Math.min(s2, BACK_WIDTH * wa.width / fw);
+    // Le cercle vu en perspective est une ellipse : les centres des six
+    // places sont dessus. En bas (angle 0), le centre de la fenêtre de
+    // devant ; en haut (angle π), celui de la place du fond, qui touche le
+    // bord haut, sous le point de fuite.
+    const c0y = front.y + fh / 2;
+    const topY = wa.y + fh * sB / 2;
+    const ey = (c0y + topY) / 2;
+    const b = Math.max(1, (c0y - topY) / 2);
+    // Voisines : à l'angle où leur centre est à la hauteur du haut de la
+    // fenêtre de devant ; la moitié de leur hauteur se voit au-dessus d'elle.
+    const phi1 = Math.acos(clamp((front.y - ey) / b, -1, 1));
+    const phi2 = Math.max(phi1, INTER_ANGLE);
+    // En perspective, l'écart horizontal au milieu diminue avec l'échelle :
+    // x = milieu ± a × sin φ × s / s1. La demi-largeur a est juste assez
+    // grande pour que les intermédiaires, plus haut et plus près du milieu,
+    // ne passent pas derrière les voisines ; les voisines sortent alors un
+    // peu de l'écran sur les côtés.
+    const hn = fw * s1 / 2, hi = fw * s2 / 2;
+    const spread = Math.sin(phi1) - Math.sin(phi2) * s2 / s1;
+    const a = spread > 0.05
+        ? (hn + hi + INTER_GAP) / spread
+        : (wa.width / 2 - hn) / Math.max(0.1, Math.sin(phi1));
+    const onCircle = (k, side, phi, sc, out = 0) => {
+        const cx = vanish.x + side * (a * Math.sin(phi) * sc / s1 + out * fw * sc);
+        const cy = ey + b * Math.cos(phi);
+        return {
+            k, side, phi, scale: sc,
+            rect: {x: cx - fw * sc / 2, y: cy - fh * sc / 2, width: fw * sc, height: fh * sc},
+        };
+    };
+
+    const m = Math.max(0, n - 1);
+    const slots = new Array(m).fill(null);
+    const set = (k, slot) => {
+        slots[k - 1] = slot;
+    };
+    if (m >= 1)
+        set(1, onCircle(1, 1, phi1, s1));
+    if (m >= 2)
+        set(m, onCircle(m, -1, phi1, s1));
+    if (m >= 3)
+        set(2, onCircle(2, 1, phi2, s2, INTER_OUT));
+    if (m >= 4)
+        set(m - 1, onCircle(m - 1, -1, phi2, s2, INTER_OUT));
+    let more = null;
+    if (m === 5) {
+        set(3, onCircle(3, 0, Math.PI, sB));
+    } else if (m > 5) {
+        const c = onCircle(3, 0, Math.PI, sB);
+        more = {rect: c.rect, scale: c.scale, first: 3, count: m - 4};
+    }
+    return {front, vanish, slots, more};
+}
+
+export class Carousel {
+    // ext : l'extension (réglages, écrans, table de suivi des zones).
+    // helpers : {isMaximized, isMaximizedAny, maximize, unmaximize}.
+    constructor(ext, helpers) {
+        this._ext = ext;
+        this._h = helpers;
+    }
+
+    enable() {
+        this._settings = this._ext._settings;
+        this._order = []; // ordre du cercle (toutes les fenêtres vues)
+        this._lastFront = new Map(); // espace de travail → fenêtre de devant
+        this._clones = new Map(); // fenêtre → Clutter.Clone
+        this._watched = new Map(); // fenêtre → ids de signaux
+        this._actorSignals = new Map(); // fenêtre → [acteur, id]
+        this._hidden = new Set(); // fenêtres rendues transparentes
+        this._seen = new Map(); // fenêtre du cercle → écran au dernier placement
+        this._dragged = new Set(); // fenêtres déplacées à la souris
+        this._signals = [];
+        this._full = false;
+        this._grabbing = false;
+        this._syncId = 0;
+        this._recheckId = 0;
+        this._container = null;
+        this._index = -1;
+
+        const on = (obj, sig, fn) => this._signals.push([obj, obj.connect(sig, fn)]);
+        const queue = () => this.queueSync();
+        on(global.display, 'notify::focus-window', queue);
+        on(global.display, 'window-entered-monitor', queue);
+        on(global.display, 'window-left-monitor', queue);
+        on(global.display, 'workareas-changed', queue);
+        on(global.display, 'restacked', () => this._restack());
+        on(global.display, 'grab-op-begin', (display, win) => {
+            this._grabbing = true;
+            if (win)
+                this._dragged.add(win);
+        });
+        on(global.display, 'grab-op-end', () => {
+            this._grabbing = false;
+            this.queueSync();
+        });
+        on(global.workspace_manager, 'active-workspace-changed', queue);
+        on(global.backend.get_monitor_manager(), 'monitors-changed', queue);
+        for (const key of ['carousel-enabled', 'carousel-monitor', 'carousel-front-height',
+            'carousel-neighbor-width'])
+            on(this._settings, `changed::${key}`, queue);
+        this.queueSync();
+    }
+
+    disable() {
+        for (const [obj, id] of this._signals)
+            obj.disconnect(id);
+        this._signals = [];
+        for (const id of [this._syncId, this._recheckId]) {
+            if (id)
+                GLib.source_remove(id);
+        }
+        this._syncId = this._recheckId = 0;
+        this._teardown();
+        this._order = [];
+        this._lastFront = null;
+        this._seen = null;
+        this._dragged = null;
+        this._settings = null;
+    }
+
+    // ------------------------------------------------------------ état
+
+    get enabled() {
+        return this._settings?.get_boolean('carousel-enabled') ?? false;
+    }
+
+    // Écran du carrousel : celui du réglage (connecteur), sinon l'écran
+    // paysage le plus à gauche. -1 si le carrousel est coupé ou sans écran.
+    monitorIndex() {
+        if (!this.enabled)
+            return -1;
+        const wanted = this._settings.get_string('carousel-monitor');
+        if (wanted)
+            return this._ext._indexOf(wanted);
+        let best = -1, bestX = Infinity;
+        for (let i = 0; i < global.display.get_n_monitors(); i++) {
+            const g = global.display.get_monitor_geometry(i);
+            if (g.width >= g.height && g.x < bestX) {
+                best = i;
+                bestX = g.x;
+            }
+        }
+        return best;
+    }
+
+    owns(index) {
+        return index >= 0 && index === this.monitorIndex();
+    }
+
+    // Fenêtre qui fait (ou va faire) partie du cercle.
+    isMember(win) {
+        return Boolean(win) && this._ext._isManageable(win) && !win.is_fullscreen() &&
+            this.owns(win.get_monitor());
+    }
+
+    // Largeur de la fenêtre de devant : celle de l'écran portrait (le plus
+    // large s'il y en a plusieurs), sinon 5/8 de la zone de travail.
+    _frontWidth(index, wa) {
+        let w = 0;
+        for (let i = 0; i < global.display.get_n_monitors(); i++) {
+            const g = global.display.get_monitor_geometry(i);
+            if (i !== index && g.height > g.width)
+                w = Math.max(w, g.width);
+        }
+        return w || Math.round(wa.width * 5 / 8);
+    }
+
+    // --------------------------------------------------------- actions
+
+    // Fait tourner le cercle : `step` = 1, la suivante passe devant ; -1, la
+    // précédente.
+    rotate(step) {
+        const {members, front} = this._members();
+        if (members.length < 2)
+            return;
+        const i = members.indexOf(front);
+        const n = members.length;
+        members[((i + step) % n + n) % n].activate(global.get_current_time());
+    }
+
+    // Bascule plein écran ↔ cercle.
+    toggleFull() {
+        this._full = !this._full;
+        this._sync();
+    }
+
+    // Fenêtre envoyée sur l'écran du carrousel (par un raccourci de
+    // déplacement ou la mémoire des fenêtres) : elle passe devant.
+    adopt(win) {
+        const index = this.monitorIndex();
+        if (index < 0)
+            return;
+        if (this._ext._tracked?.has(win))
+            this._ext._untrack(win);
+        if (win.is_fullscreen())
+            win.unmake_fullscreen();
+        if (win.get_monitor() !== index) {
+            // Posée d'abord à la place de devant : move_to_monitor seul
+            // laisse sur son écran une fenêtre plus haute que la zone de
+            // travail du carrousel (une zone d'un écran portrait).
+            const wa = this._ext._monitor(index).workArea;
+            const {front} = carouselGeometry(wa, this._frontWidth(index, wa),
+                this._settings.get_double('carousel-front-height'),
+                this._settings.get_double('carousel-neighbor-width'), 1);
+            if (this._h.isMaximizedAny(win))
+                this._h.unmaximize(win);
+            win.move_resize_frame(true, front.x, front.y, front.width, front.height);
+            if (win.get_monitor() !== index)
+                win.move_to_monitor(index);
+        }
+        win.activate(global.get_current_time());
+        this.queueSync();
+    }
+
+    queueSync() {
+        if (this._syncId || !this._signals.length)
+            return;
+        this._syncId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._syncId = 0;
+            this._sync();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // ------------------------------------------------------- placement
+
+    _members() {
+        const index = this.monitorIndex();
+        const ws = global.workspace_manager.get_active_workspace();
+        if (index < 0)
+            return {index, ws, members: [], front: null};
+        const ext = this._ext;
+        const pending = w => ext._probes?.has(w) ||
+            ext._pendingFrames?.has(w.get_compositor_private());
+        const wins = ws.list_windows().filter(w => this.isMember(w) && !w.minimized &&
+            !pending(w) && !ext._tracked?.has(w));
+        this._order = this._order.filter(w => w.get_compositor_private());
+        const mru = global.display.get_tab_list(Meta.TabList.NORMAL, ws);
+        // Les nouvelles fenêtres entrent dans le cercle juste après celle de
+        // devant : la précédente les ramène à elle.
+        const fresh = wins.filter(w => !this._order.includes(w))
+            .sort((p, q) => mru.indexOf(q) - mru.indexOf(p));
+        for (const w of fresh) {
+            const at = this._order.indexOf(this._lastFront.get(ws));
+            this._order.splice(at < 0 ? this._order.length : at + 1, 0, w);
+        }
+        const members = this._order.filter(w => wins.includes(w));
+        const focus = global.display.focus_window;
+        const front = members.includes(focus)
+            ? focus
+            : mru.find(w => members.includes(w)) ?? members[0] ?? null;
+        return {index, ws, members, front};
+    }
+
+    _sync() {
+        if (!this._signals.length)
+            return;
+        const index = this.monitorIndex();
+        if (index < 0) {
+            this._teardown();
+            this._seen.clear();
+            this._index = -1;
+            return;
+        }
+        if (this._grabbing)
+            return;
+        const ext = this._ext;
+        // Les fenêtres rangées dans des zones sur cet écran en sortent.
+        for (const [win, entry] of [...ext._tracked ?? []]) {
+            if (ext._indexOf(entry.connector) === index)
+                ext._untrack(win);
+        }
+        if (index !== this._index) {
+            this._teardown();
+            this._seen.clear();
+        }
+        this._index = index;
+
+        const {ws, members, front} = this._members();
+        this._releaseLeavers(index, members);
+        const prevFront = this._lastFront.get(ws);
+        for (const w of [...this._watched.keys()]) {
+            if (!members.includes(w))
+                this._unwatch(w);
+        }
+        for (const w of [...this._hidden]) {
+            if (!members.includes(w))
+                this._show(w);
+        }
+        if (!front) {
+            this._clearClones();
+            this._lastFront.delete(ws);
+            return;
+        }
+        for (const w of members)
+            this._watch(w);
+
+        const wa = ext._monitor(index).workArea;
+        const geo = carouselGeometry(wa, this._frontWidth(index, wa),
+            this._settings.get_double('carousel-front-height'),
+            this._settings.get_double('carousel-neighbor-width'), members.length);
+        const i0 = members.indexOf(front);
+        const ring = members.slice(i0 + 1).concat(members.slice(0, i0));
+
+        // Fenêtre de devant : réelle, visible, au premier plan. Si elle
+        // arrive du cercle, elle part de la place de son clone.
+        const clone = this._clones.get(front);
+        this._show(front);
+        if (front !== prevFront && !this._full) {
+            const f = front.get_frame_rect();
+            if (clone) {
+                const [cx, cy] = clone.get_transformed_position();
+                this._flyIn(front, cx, cy, clone.scale_x);
+            } else if (this._more && this._inMore?.has(front)) {
+                // Elle sort de la fenêtre générique.
+                const [mx, my] = this._more.get_transformed_position();
+                const sc = this._more.width / Math.max(1, f.width);
+                const actor = front.get_compositor_private();
+                if (actor)
+                    this._flyIn(front, mx - (f.x - actor.x) * sc, my - (f.y - actor.y) * sc, sc);
+            }
+        }
+        this._placeReal(front, geo.front, this._full);
+
+        // Fenêtres de fond : derrière celle de devant, au même cadre,
+        // cachées ; leurs clones sont sur le cercle.
+        for (const w of ring) {
+            this._placeReal(w, geo.front, false);
+            this._hide(w);
+            const actor = w.get_compositor_private();
+            if (actor?.visible)
+                actor.hide();
+        }
+        if (this._full)
+            this._clearClones();
+        else
+            this._updateClones(ring, geo, wa);
+        this._lastFront.set(ws, front);
+        this._restack();
+
+        if (!this._recheckId) {
+            this._recheckId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RECHECK_MS, () => {
+                this._recheckId = 0;
+                this.queueSync();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    // Fenêtre sortie du cercle vers un autre écran sans passer par
+    // tillingz (raccourci de GNOME, application) : elle entre dans la zone
+    // de cet écran sous son centre. Déplacée à la souris, elle reste libre,
+    // comme toute fenêtre que l'on déplace à la souris.
+    _releaseLeavers(index, members) {
+        const ext = this._ext;
+        for (const [w, mon] of [...this._seen]) {
+            if (members.includes(w))
+                continue;
+            const now = w.get_compositor_private() ? w.get_monitor() : -1;
+            if (now === mon && !w.minimized && w.get_workspace() ===
+                global.workspace_manager.get_active_workspace())
+                continue; // encore là (fenêtre en attente, plein écran…)
+            this._seen.delete(w);
+            if (now < 0 || now === index || this._dragged.has(w) || ext._tracked?.has(w) ||
+                w.is_fullscreen() || this._h.isMaximizedAny(w) || !ext._isManageable(w))
+                continue;
+            const m = ext._monitor(now);
+            const f = w.get_frame_rect();
+            ext._placeZone(w, m, ext._leafAt(m, {x: f.x + f.width / 2, y: f.y + f.height / 2}));
+        }
+        this._dragged.clear();
+        for (const w of members)
+            this._seen.set(w, index);
+    }
+
+    _placeReal(win, rect, full) {
+        const {isMaximized, isMaximizedAny, maximize, unmaximize} = this._h;
+        if (full) {
+            if (!isMaximized(win))
+                maximize(win);
+            return;
+        }
+        if (isMaximizedAny(win))
+            unmaximize(win);
+        const f = win.get_frame_rect();
+        if (Math.abs(f.x - rect.x) > 1 || Math.abs(f.y - rect.y) > 1 ||
+            Math.abs(f.width - rect.width) > 1 || Math.abs(f.height - rect.height) > 1)
+            win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
+    }
+
+    // Une fenêtre de fond est cachée (acteur masqué), pas seulement
+    // transparente : mutter ne peint pas la partie d'une fenêtre recouverte
+    // par une autre, même dans un clone placé parmi les fenêtres, sauf si
+    // l'acteur est masqué. Masquée, elle ne reçoit pas non plus la souris.
+    _hide(win) {
+        const actor = win.get_compositor_private();
+        if (!actor)
+            return;
+        this._hidden.add(win);
+        if (actor.visible)
+            actor.hide();
+    }
+
+    _show(win) {
+        const actor = win.get_compositor_private();
+        if (!this._hidden.delete(win) || !actor)
+            return;
+        if (!win.minimized)
+            actor.show();
+    }
+
+    // La fenêtre qui passe devant part de la place de son clone.
+    _flyIn(win, cx, cy, scale) {
+        const actor = win.get_compositor_private();
+        if (!actor || !this._container)
+            return;
+        for (const p of ['translation-x', 'translation-y', 'scale-x', 'scale-y'])
+            actor.remove_transition(p);
+        actor.set_pivot_point(0, 0);
+        actor.translation_x = cx - actor.x;
+        actor.translation_y = cy - actor.y;
+        actor.scale_x = actor.scale_y = scale;
+        actor.ease({
+            translation_x: 0,
+            translation_y: 0,
+            scale_x: 1,
+            scale_y: 1,
+            duration: MOVE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
+    _updateClones(ring, geo, wa) {
+        if (!this._container) {
+            this._container = new Clutter.Actor({clip_to_allocation: true});
+            global.window_group.add_child(this._container);
+        }
+        this._container.set_position(wa.x, wa.y);
+        this._container.set_size(wa.width, wa.height);
+        const ease = {duration: MOVE_MS, mode: Clutter.AnimationMode.EASE_OUT_CUBIC};
+        const front = this._lastFront.get(global.workspace_manager.get_active_workspace());
+
+        // Fenêtre générique du centre : à partir de 7 fenêtres, elle tient
+        // lieu de la sixième et des suivantes, qui ne sont pas dessinées.
+        const more = geo.more;
+        this._inMore = new Set(ring.filter((w, i) => !geo.slots[i]));
+        if (more) {
+            this._showMore(more.rect, wa, ring[more.first - 1]);
+        } else if (this._more) {
+            this._more.destroy();
+            this._more = null;
+        }
+        // D'où sort une fenêtre qui apparaît, et où rentre celle qui
+        // disparaît : la fenêtre générique, sinon le fond du cercle.
+        const pit = more?.rect ?? {
+            x: geo.vanish.x, y: geo.vanish.y, width: 0, height: 0,
+        };
+
+        // Du plus loin au plus proche : les plus proches dessus.
+        const items = ring.map((w, i) => ({w, slot: geo.slots[i]}))
+            .filter(it => it.slot)
+            .sort((p, q) => p.slot.scale - q.slot.scale);
+        const keep = new Set();
+        for (const {w, slot} of items) {
+            const actor = w.get_compositor_private();
+            if (!actor)
+                continue;
+            keep.add(w);
+            const f = w.get_frame_rect();
+            // Le clone reproduit l'acteur entier (ombres comprises) : on le
+            // décale pour que le cadre de la fenêtre tombe sur sa place.
+            const place = rect => {
+                const sc = rect.width / Math.max(1, f.width);
+                return {
+                    x: rect.x - (f.x - actor.x) * sc - wa.x,
+                    y: rect.y - (f.y - actor.y) * sc - wa.y,
+                    scale_x: sc,
+                    scale_y: sc,
+                };
+            };
+            const to = place(slot.rect);
+            let clone = this._clones.get(w);
+            if (!clone) {
+                clone = new Clutter.Clone({source: actor, reactive: true});
+                clone.set_pivot_point(0, 0);
+                clone.connect('button-press-event', () => {
+                    w.activate(global.get_current_time());
+                    return Clutter.EVENT_STOP;
+                });
+                if (w === front) {
+                    // Elle quitte le devant : elle part de sa place réelle.
+                    clone.set_position(actor.x - wa.x, actor.y - wa.y);
+                } else if (this._index >= 0 && this._shownOnce) {
+                    // Elle sort du fond (ou de la fenêtre générique).
+                    const from = place(pit);
+                    clone.set_position(from.x, from.y);
+                    clone.set_scale(Math.max(from.scale_x, 0.01), Math.max(from.scale_y, 0.01));
+                    clone.opacity = 0;
+                } else {
+                    clone.set_position(to.x, to.y);
+                    clone.set_scale(to.scale_x, to.scale_y);
+                }
+                this._clones.set(w, clone);
+                this._container.add_child(clone);
+            }
+            this._container.set_child_above_sibling(clone, null);
+            clone.ease({...to, opacity: 255, ...ease});
+        }
+        // Celles qui ne sont plus dessinées rentrent dans la fenêtre
+        // générique (ou au fond), puis disparaissent.
+        for (const [w, clone] of [...this._clones]) {
+            if (keep.has(w))
+                continue;
+            this._clones.delete(w);
+            const actor = w.get_compositor_private();
+            if (!actor || !ring.includes(w) || !St.Settings.get().enable_animations) {
+                clone.destroy();
+                continue;
+            }
+            const f = w.get_frame_rect();
+            const sc = Math.max(0.01, pit.width / Math.max(1, f.width));
+            clone.reactive = false;
+            this._container.set_child_below_sibling(clone, null);
+            clone.ease({
+                x: pit.x - (f.x - actor.x) * sc - wa.x,
+                y: pit.y - (f.y - actor.y) * sc - wa.y,
+                scale_x: sc,
+                scale_y: sc,
+                opacity: 0,
+                ...ease,
+                onStopped: () => clone.destroy(),
+            });
+        }
+        if (this._more)
+            this._container.set_child_below_sibling(this._more, null);
+        this._shownOnce = true;
+    }
+
+    // Fenêtre générique : un cadre neutre avec trois points translucides.
+    // Un clic amène devant la première des fenêtres qu'elle contient.
+    _showMore(rect, wa, first) {
+        if (!this._more) {
+            const more = new St.Widget({
+                reactive: true,
+                style: 'background-color: rgba(40, 40, 46, 0.92);' +
+                    'border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px;',
+            });
+            more._bar = new St.Widget({
+                style: 'background-color: rgba(255, 255, 255, 0.07);' +
+                    'border-radius: 12px 12px 0 0;',
+            });
+            more.add_child(more._bar);
+            more._dots = [0, 1, 2].map(() => {
+                const dot = new St.Widget({
+                    style: 'background-color: rgba(255, 255, 255, 0.4); border-radius: 999px;',
+                });
+                more.add_child(dot);
+                return dot;
+            });
+            more.connect('button-press-event', () => {
+                more._first?.activate(global.get_current_time());
+                return Clutter.EVENT_STOP;
+            });
+            more.set_position(rect.x - wa.x, rect.y - wa.y);
+            more.opacity = 0;
+            this._container.add_child(more);
+            this._more = more;
+        }
+        const more = this._more;
+        more._first = first;
+        const w = Math.round(rect.width), h = Math.round(rect.height);
+        more.set_size(w, h);
+        more._bar.set_position(0, 0);
+        more._bar.set_size(w, Math.max(8, Math.round(h * 0.12)));
+        const d = Math.max(6, Math.round(Math.min(w, h) * 0.09));
+        more._dots.forEach((dot, i) => {
+            dot.set_size(d, d);
+            dot.set_position(Math.round(w / 2 + (i - 1) * d * 2.2 - d / 2),
+                Math.round(h * 0.56 - d / 2));
+        });
+        more.ease({
+            x: rect.x - wa.x,
+            y: rect.y - wa.y,
+            opacity: 255,
+            duration: MOVE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
+    // Les clones restent juste sous la fenêtre de devant : mutter replace
+    // les fenêtres à chaque changement d'empilement, et ce qui n'est pas une
+    // fenêtre passerait au-dessus d'elles.
+    _restack() {
+        if (!this._container)
+            return;
+        const ws = global.workspace_manager.get_active_workspace();
+        const actor = this._lastFront?.get(ws)?.get_compositor_private();
+        if (actor && actor.get_parent() === global.window_group)
+            global.window_group.set_child_below_sibling(this._container, actor);
+    }
+
+    _clearClones() {
+        for (const clone of this._clones?.values() ?? [])
+            clone.destroy();
+        this._clones?.clear();
+        this._more = null; // détruite avec le conteneur
+        this._container?.destroy();
+        this._container = null;
+        this._shownOnce = false;
+    }
+
+    _watch(win) {
+        if (this._watched.has(win))
+            return;
+        const queue = () => this.queueSync();
+        // mutter remontre un acteur caché (changement d'espace de travail…) :
+        // il est recaché.
+        const actor = win.get_compositor_private();
+        const shown = actor.connect('notify::visible', () => {
+            if (actor.visible && this._hidden.has(win))
+                this.queueSync();
+        });
+        this._actorSignals.set(win, [actor, shown]);
+        this._watched.set(win, [
+            win.connect('unmanaging', () => {
+                this._unwatch(win);
+                this._hidden.delete(win);
+                const clone = this._clones.get(win);
+                clone?.destroy();
+                this._clones.delete(win);
+                this.queueSync();
+            }),
+            win.connect('notify::minimized', queue),
+            win.connect('notify::fullscreen', queue),
+            win.connect('workspace-changed', queue),
+            win.connect('size-changed', queue),
+        ]);
+    }
+
+    _unwatch(win) {
+        for (const id of this._watched.get(win) ?? [])
+            win.disconnect(id);
+        this._watched.delete(win);
+        const [actor, id] = this._actorSignals.get(win) ?? [];
+        if (actor)
+            actor.disconnect(id);
+        this._actorSignals.delete(win);
+    }
+
+    // Tout est rendu : fenêtres visibles, sans transformation, clones
+    // retirés. Les fenêtres restent où elles sont.
+    _teardown() {
+        this._clearClones();
+        for (const w of [...this._watched.keys()])
+            this._unwatch(w);
+        for (const w of [...this._hidden])
+            this._show(w);
+        for (const w of this._order ?? []) {
+            const actor = w.get_compositor_private();
+            if (actor && (actor.translation_x || actor.translation_y || actor.scale_x !== 1)) {
+                actor.remove_transition('translation-x');
+                actor.remove_transition('translation-y');
+                actor.remove_transition('scale-x');
+                actor.remove_transition('scale-y');
+                actor.translation_x = actor.translation_y = 0;
+                actor.scale_x = actor.scale_y = 1;
+            }
+        }
+        this._full = false;
+    }
+}
