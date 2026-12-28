@@ -468,6 +468,33 @@ dynamique ».
   Les dialogues restent hors du cercle. Les fenêtres en plein écran applicatif (jeu, `F11`)
   y sont (`_inRing`, qui n'exige pas, comme `_isManageable`, une fenêtre redimensionnable ou
   maximisable) : derrière, un aperçu ; devant, laissées telles quelles.
+- **Plein écran dans le cercle : une image fixe** (demande du 2026-12-29 : « quand on a
+  une fenêtre qui est plein écran, on puisse en afficher un png dans une minifenêtre »).
+  **Ce qui gênait** (reproduit dans le Shell sans écran, `e0dfa84` à `0653de7`) : derrière,
+  l'aperçu était un clone vivant d'une fenêtre de la taille de l'écran (un jeu qui dessine
+  sans cesse) ; devant, la fenêtre couvrait tout l'écran et **aucun raccourci du carrousel
+  n'agissait** : `Super+O` / `Super+L` passaient par le plein écran applicatif (changer
+  d'écran vers le haut ou le bas : rien), `Super+J` ne la voyait pas (`isMember` écarte le
+  plein écran), et seuls `Super+K` / `Super+M` agissaient, en l'envoyant en plein écran sur
+  l'autre écran. Le cas qui l'a montré : un jeu Godot (client X11, par XWayland, réglé en
+  plein écran sur un écran cible), qui passait d'un écran à l'autre en plein écran sans
+  jamais entrer dans le cercle.
+  **Maintenant** :
+  - derrière, une fenêtre en plein écran est une **image fixe** de son contenu, prise
+    (`Meta.WindowActor.paint_to_content`) quand elle entre dans le cercle, le plus souvent en
+    quittant le devant, et reprise chaque fois qu'elle le quitte de nouveau ; pas de
+    rafraîchissement entre-temps : cachée, la fenêtre ne change pas à l'écran, et une image
+    reprise à intervalles réveillerait le jeu pour rien. L'image est une texture en mémoire,
+    jamais écrite sur le disque : rien dans le dépôt ni dans un cache, rien à effacer.
+    Faute d'image, le clone vivant reste. Les fenêtres seulement trop grandes gardent leur
+    clone vivant : elles ne dessinent pas sans cesse, et leur aperçu reste juste ;
+  - un clic sur l'image, ou une rotation, la ramène devant, en plein écran comme avant ;
+  - devant, `Super+O` / `Super+L` font tourner le cercle ; `Super+J` la fait sortir du
+    plein écran (`unmake_fullscreen`) : elle prend la place de devant et le cercle
+    réapparaît ; `Super+J` de nouveau la remet en plein écran. `Super+K` / `Super+M`
+    l'envoient toujours en plein écran sur l'écran voisin. Une application qui refuse de
+    quitter le plein écran y reste : régler le jeu en mode fenêtré le fait entrer dans le
+    cercle comme une fenêtre ordinaire.
 - **Tailles minimales** : `_fit` agrandit la place de devant à la taille minimale connue de
   la fenêtre (mesurée à l'ouverture, retenue pour l'application, ou apprise : même cadre
   demandé depuis 400 ms et refusé). Plus grande que la zone de travail, elle part du bord
@@ -653,6 +680,11 @@ dynamique ».
     son bord droit (fin de geste) porte le séparateur à 0,6 ; `Super+J` passe en plein écran
     puis revient au cercle ; `Super+Maj+I` revient au cercle ; `Super+C` dans cette vue rend
     toutes les fenêtres visibles. Aucune erreur dans le journal.
+22. Fenêtre en plein écran (un compteur qui change chaque seconde) dans le cercle de 5
+    fenêtres : devant, `Super+O` la fait passer en voisine, où elle est une image fixe (le
+    compteur ne bouge plus, les autres restent des clones vivants) ; un clic sur l'image la
+    ramène devant, en plein écran ; `Super+L` aussi ; `Super+J` la sort du plein écran à la
+    place de devant (1680 × 895), `Super+J` l'y remet. Journal sans erreur.
 
 ## 4. Implémentation (GNOME 46)
 

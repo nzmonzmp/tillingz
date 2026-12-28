@@ -584,7 +584,7 @@ export default class TillingzExtension extends Extension {
                     if (global.display.focus_window)
                         this._unwatchTitle(global.display.focus_window);
                     if (gridOnly.has(name) &&
-                        this._carousel?.isMember(global.display.focus_window)) {
+                        this._carousel?.inRing(global.display.focus_window)) {
                         inCarousel[name]?.(this._carousel);
                         return;
                     }
@@ -2463,6 +2463,11 @@ export default class TillingzExtension extends Extension {
     //   en plein écran pour ↑ ↓ si toutes les zones en sont.
     _moveFocused(dir) {
         const fullscreen = global.display.focus_window;
+        // Plein écran dans le carrousel : ↑ ↓ font tourner le cercle (elle
+        // y passe en image fixe) ; ← → la font changer d'écran, comme ailleurs.
+        if (fullscreen?.is_fullscreen() && this._carousel?.inRing(fullscreen) &&
+            (dir === 'up' || dir === 'down'))
+            return this._moveCarousel(fullscreen, dir);
         if (fullscreen?.is_fullscreen() &&
             fullscreen.get_window_type() === Meta.WindowType.NORMAL) {
             this._moveFullscreen(fullscreen, dir);
@@ -2574,15 +2579,16 @@ export default class TillingzExtension extends Extension {
     // - une fenêtre maximisée hors de tillingz est démaximisée (mutter lui
     //   rend sa taille d'avant).
     _toggleFocused() {
-        const win = this._focused();
-        if (!win)
-            return;
         // Carrousel : la fenêtre de devant passe en plein écran, et revient
-        // au cercle.
-        if (this._carousel?.isMember(win)) {
+        // au cercle ; une fenêtre en plein écran (jeu, F11) en sort et y
+        // revient.
+        if (this._carousel?.inRing(global.display.focus_window)) {
             this._carousel.toggleFull();
             return false;
         }
+        const win = this._focused();
+        if (!win)
+            return;
         const entry = this._entry(win);
         const ref = center(win.get_frame_rect());
 

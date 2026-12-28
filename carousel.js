@@ -56,6 +56,8 @@ export class Carousel {
         this._asked = new Map(); // fenêtre → {rect, at} : dernier cadre demandé
         this._givenUp = new Map(); // fenêtre → cadre demandé en vain (ASK_GIVE_UP_US)
         this._memEntries = new Map(); // fenêtre → place dans la mémoire des fenêtres
+        this._snaps = new Map(); // fenêtre en plein écran du cercle → image fixe
+        this._unfulled = new Set(); // sorties du plein écran par Super+J
         this._signals = [];
         this._full = false;
         this._split = false; // vue à deux fenêtres
@@ -114,6 +116,8 @@ export class Carousel {
         this._asked = null;
         this._givenUp = null;
         this._memEntries = null;
+        this._snaps = null;
+        this._unfulled = null;
         this._pair = null;
         this._split = false;
         this._settings = null;
@@ -151,6 +155,11 @@ export class Carousel {
     // Fenêtre qui fait (ou va faire) partie du cercle.
     isMember(win) {
         return this._inRing(win) && !win.is_fullscreen();
+    }
+
+    // Fenêtre du cercle, plein écran compris (raccourcis du carrousel).
+    inRing(win) {
+        return this._signals?.length > 0 && this._inRing(win);
     }
 
     // Fenêtre du cercle, plein écran compris : une fenêtre en plein écran
@@ -239,8 +248,23 @@ export class Carousel {
         ring[((i + step) % n + n) % n].activate(global.get_current_time());
     }
 
-    // Bascule plein écran ↔ cercle.
+    // Bascule plein écran ↔ cercle. Une fenêtre de devant en plein écran
+    // (jeu, F11) en sort et prend la place de devant ; Super+J l'y remet.
     toggleFull() {
+        const {front} = this._members();
+        if (front?.is_fullscreen() || (front && this._unfulled.has(front) &&
+            !this._full && !this._split)) {
+            this._full = this._split = false;
+            if (front.is_fullscreen()) {
+                this._unfulled.add(front);
+                front.unmake_fullscreen();
+            } else {
+                this._unfulled.delete(front);
+                front.make_fullscreen();
+            }
+            this._safeSync();
+            return;
+        }
         this._full = !this._full;
         if (this._full)
             this._split = false;
@@ -524,11 +548,18 @@ export class Carousel {
 
         // Fenêtres de fond : derrière celle de devant, cachées ; leurs
         // clones, réduits pour tenir dans leur place, sont sur le cercle.
+        // Une fenêtre en plein écran y est une image fixe, prise quand elle
+        // entre dans le cercle (en quittant le devant, le plus souvent).
         for (const w of ring) {
-            if (!w.is_fullscreen())
-                this._placeReal(w, this._fit(w, geo.front, wa), false);
-            this._hide(w);
             const actor = w.get_compositor_private();
+            if (w.is_fullscreen()) {
+                if (actor && (actor.visible || !this._snaps.has(w)))
+                    this._snapshot(w, actor);
+            } else {
+                this._snaps.delete(w);
+                this._placeReal(w, this._fit(w, geo.front, wa), false);
+            }
+            this._hide(w);
             if (actor?.visible)
                 actor.hide();
         }
@@ -769,9 +800,21 @@ export class Carousel {
                 };
             };
             const to = place(slot.rect);
+            // Plein écran : l'image fixe ; sinon le clone vivant. Une image
+            // reprise (ou la fenêtre sortie du plein écran) remplace l'ancien.
+            const snap = w.is_fullscreen() ? this._snaps.get(w) ?? null : null;
             let clone = this._clones.get(w);
+            if (clone && clone._snap !== snap) {
+                clone.destroy();
+                this._clones.delete(w);
+                clone = null;
+            }
             if (!clone) {
-                clone = new Clutter.Clone({source: actor, reactive: true});
+                clone = snap
+                    ? new Clutter.Actor({content: snap, reactive: true,
+                        width: actor.width, height: actor.height})
+                    : new Clutter.Clone({source: actor, reactive: true});
+                clone._snap = snap;
                 clone.set_pivot_point(0, 0);
                 clone.connect('button-press-event', () => {
                     w.activate(global.get_current_time());
@@ -921,6 +964,8 @@ export class Carousel {
                 this._asked.delete(win);
                 this._givenUp.delete(win);
                 this._memEntries.delete(win);
+                this._snaps.delete(win);
+                this._unfulled.delete(win);
                 const clone = this._clones.get(win);
                 clone?.destroy();
                 this._clones.delete(win);
@@ -965,5 +1010,19 @@ export class Carousel {
         this._full = false;
         this._split = false;
         this._pair = null;
+        this._snaps?.clear();
+    }
+
+    // Image fixe d'une fenêtre (Meta.WindowActor.paint_to_content) : une
+    // texture en mémoire, jamais écrite sur le disque. Faute d'image, la
+    // fenêtre garde son clone vivant.
+    _snapshot(win, actor) {
+        try {
+            const content = actor.paint_to_content(null);
+            if (content)
+                this._snaps.set(win, content);
+        } catch (e) {
+            console.warn(`tillingz: carrousel, image de « ${win.get_title()} » : ${e.message}`);
+        }
     }
 }

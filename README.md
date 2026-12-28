@@ -255,8 +255,8 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 
 Ce sont les raccourcis habituels de tillingz, qui changent de sens sur cet écran sans
 zones : ↑ ↓ font tourner le cercle, ← → passent d'un écran à l'autre. Aucun raccourci
-d'application n'est pris : `Ctrl + Tab` reste aux onglets. En plein écran, `Super + O` /
-`Super + L` font aussi tourner : la suivante passe devant, en plein écran.
+d'application n'est pris : `Ctrl + Tab` reste aux onglets. En plein écran (`Super + J`, ou
+une application en plein écran), `Super + O` / `Super + L` font aussi tourner.
 
 Cliquer une fenêtre du cercle la fait passer devant, mais rien ne l'exige : le clavier suffit.
 Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi devant, et une
@@ -277,7 +277,12 @@ centrés, quelles que soient leurs proportions. Une fenêtre dont la taille mini
 la place de devant y est agrandie juste à cette taille (centrée, posée en bas) ; plus
 grande que l'écran, elle part du bord haut et dépasse le moins possible. Une fenêtre en
 plein écran (jeu, vidéo, `F11`) prend sa place dans le cercle comme les autres : derrière,
-c'est un aperçu réduit ; devant, elle reste en plein écran, sans être redimensionnée.
+c'est une **image fixe**, prise quand elle quitte le devant (en mémoire, jamais sur le
+disque), et non un aperçu vivant ; devant, elle reste en plein écran, sans être
+redimensionnée. `Super + O` / `Super + L` font tourner le cercle depuis elle, `Super + J` la
+sort du plein écran à la place de devant (et l'y remet), `Super + K` / `Super + M`
+l'envoient en plein écran sur l'écran voisin. Un jeu qui refuse de quitter le plein écran
+entre dans le cercle comme une fenêtre ordinaire si on le règle en mode fenêtré.
 
 ### Souris
 
