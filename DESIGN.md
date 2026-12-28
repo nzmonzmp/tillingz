@@ -372,6 +372,19 @@ dynamique ».
   hauteur (`carousel-front-height`, de 0.3 à 1). Avec une hauteur pleine, tout le fond du
   cercle tomberait derrière elle : on ne verrait que deux bandes de 360 px sur les côtés.
   À 70 %, le fond du cercle se voit au-dessus d'elle. À 1, on retrouve la hauteur pleine.
+- **Fenêtre de devant agrandie** (demande du 2026-12-29 : « la fenêtre active grossit de
+  40 % ») : `carousel-front-scale`, de 1 (défaut) à 2, multiplie sa largeur et sa hauteur,
+  bornées à la zone de travail. **Écart avec la demande** : à 1,4 en hauteur aussi
+  (0,98 de l'écran), la fenêtre de devant couvrirait tout le cercle : les voisines
+  passeraient entièrement derrière elle, il ne resterait que 21 px au-dessus. La hauteur
+  agrandie s'arrête donc là où les voisines restent visibles à moitié au-dessus d'elle :
+  au plus `hauteur / (1 + s1 / 2)`, s1 étant l'échelle des voisines (691 / largeur de
+  devant). Sur un écran 1920 × 1080 avec un écran portrait de 1200 px : 1680 × 895 px au
+  lieu de 1200 × 756 (largeur × 1,4, hauteur × 1,18, surface × 1,66) ; voisines de 691 ×
+  368 px, moitié au-dessus, 120 px visibles sur les côtés ; intermédiaires et fenêtre
+  générique au-dessus. Une hauteur réglée plus grande (`carousel-front-height` à 1) n'est
+  jamais réduite. La géométrie est dans `carousel-geometry.js`, sans GNOME, testée par
+  `gjs -m tests/carousel-geometry.js`.
 - **Point de fuite** V : milieu du bord haut de la zone de travail (d'abord au quart de la
   hauteur, déplacé à la demande de FMG le 2026-12-21). Le conteneur des clones les coupe au
   bord de la zone de travail.
@@ -609,6 +622,10 @@ dynamique ».
     (0,6 et 0,3) ne changent pas ; deux pas vers le bas donnent 0,69.
 19. Erreur provoquée dans `_sync` : journalisée, aucune fenêtre ne reste cachée ; la
     synchronisation suivante rebâtit le cercle. Au repos, aucun minuteur ne tourne.
+20. `carousel-front-scale` à 1,4, 9 fenêtres : devant 1680 × 895 px, centrée, en bas ;
+    voisines visibles à moitié au-dessus et sur 120 px de chaque côté, intermédiaires et
+    fenêtre générique au-dessus. Remis à 1 sans recharger : 1200 × 756 tout de suite.
+    `gjs -m tests/carousel-geometry.js` passe (géométrie seule, sans GNOME Shell).
 
 ## 4. Implémentation (GNOME 46)
 
@@ -682,6 +699,7 @@ de GNOME.
 - **Installation de développement** : lien symbolique du dépôt vers
   `~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io`. Sous Wayland, une
   nouvelle extension n'est chargée qu'**après une déconnexion puis une reconnexion**.
+- **Tests sans Shell** : `gjs -m tests/carousel-geometry.js` (géométrie du carrousel).
 - **Journaux** : `journalctl -f -o cat /usr/bin/gnome-shell`.
 - **Activer / désactiver** : `gnome-extensions enable|disable tillingz@nzmonzmp.github.io`.
   **Ne jamais activer dans la vraie session sans l'accord de l'utilisateur.**

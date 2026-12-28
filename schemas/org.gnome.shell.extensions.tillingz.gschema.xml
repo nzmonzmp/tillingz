@@ -167,6 +167,12 @@
       <summary>Hauteur de la fenêtre de devant, en part de la zone de travail</summary>
       <description>La fenêtre de devant est posée en bas. La place au-dessus laisse voir le fond du cercle, autour du point de fuite. À 1, seuls les côtés du cercle sont visibles.</description>
     </key>
+    <key name="carousel-front-scale" type="d">
+      <range min="1" max="2"/>
+      <default>1</default>
+      <summary>Agrandissement de la fenêtre de devant</summary>
+      <description>1 : la largeur de l'écran portrait et la hauteur réglée. 1.4 : 40 % de plus en largeur et en hauteur, borné à l'écran ; la hauteur s'arrête là où les voisines restent visibles à moitié au-dessus de la fenêtre de devant.</description>
+    </key>
     <key name="carousel-neighbor-width" type="d">
       <range min="0.34" max="0.5"/>
       <default>0.36</default>

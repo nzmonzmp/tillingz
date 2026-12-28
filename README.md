@@ -223,7 +223,10 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 
 - **Devant** : la fenêtre active de l'écran, de la largeur de l'écran portrait (1200 px pour
   un écran portrait de 1200 × 1920), centrée et posée en bas. Sa hauteur est 70 % de l'écran
-  par défaut (réglable) : la place du dessus laisse voir le fond du cercle.
+  par défaut (réglable) : la place du dessus laisse voir le fond du cercle. Elle peut être
+  agrandie (`carousel-front-scale`, 1 par défaut ; 1,4 = 40 % de plus en largeur et en
+  hauteur) : la hauteur s'arrête là où les deux voisines restent visibles à moitié
+  au-dessus d'elle.
 - **Derrière** : les autres fenêtres de l'écran, plus petites, sur un cercle vu en
   perspective qui fuit vers le milieu du bord haut de l'écran : leurs centres décrivent une
   ellipse. Les deux voisines (la suivante à droite, la précédente à gauche) sont grandes :
@@ -398,7 +401,8 @@ disponibles :
   gauche / droite ou haut / bas.
   Les fenêtres rangées sur cet écran sont replacées tout de suite ;
 - **Carrousel** : l'activer, choisir son écran (automatique : l'écran paysage le plus à
-  gauche), la hauteur de la fenêtre de devant et la largeur des deux voisines ;
+  gauche), la hauteur et l'agrandissement de la fenêtre de devant, et la largeur des deux
+  voisines ;
 - **Disposition** : aussi la zone active agrandie (`focus-ratio`) ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
 - **Règles de placement** : la liste JSON, vérifiée avant d'être enregistrée (sa durée,

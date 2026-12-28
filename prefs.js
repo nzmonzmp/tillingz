@@ -174,6 +174,14 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('carousel-front-height', frontHeight, 'value', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(frontHeight);
+        const frontScale = new Adw.SpinRow({
+            title: 'Agrandissement de la fenêtre de devant',
+            subtitle: 'En largeur et en hauteur (1,4 : 40 % de plus), borné pour que les voisines restent visibles à moitié au-dessus',
+            digits: 2,
+            adjustment: new Gtk.Adjustment({lower: 1, upper: 2, step_increment: 0.05}),
+        });
+        settings.bind('carousel-front-scale', frontScale, 'value', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(frontScale);
         const neighborWidth = new Adw.SpinRow({
             title: 'Largeur des deux voisines',
             subtitle: 'Part de la largeur de l\'écran (au moins un tiers) ; la moitié de leur hauteur dépasse au-dessus de la fenêtre de devant',
