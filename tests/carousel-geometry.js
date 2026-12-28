@@ -9,7 +9,7 @@
 
 import System from 'system';
 
-import {carouselGeometry, splitGeometry, splitRatioFrom} from '../carousel-geometry.js';
+import {carouselGeometry, ringUnits, splitGeometry, splitRatioFrom} from '../carousel-geometry.js';
 
 const wa = {x: 0, y: 0, width: 1920, height: 1080};
 let failed = 0;
@@ -102,6 +102,27 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
         splitRatioFrom(wa, 0, 0, L, {...L, x: 40}) === null, null);
     check('gauche redimensionnée par son bord gauche : rien',
         splitRatioFrom(wa, 0, 0, L, {...L, x: 100, width: 860}) === null, null);
+}
+
+// Jumeaux : un seul membre du cercle, à la place du premier des deux.
+{
+    const j = u => u.map(x => x.join('+')).join(' ');
+    check('sans jumeaux : une fenêtre par membre',
+        j(ringUnits(['a', 'b', 'c'])) === 'a b c', ringUnits(['a', 'b', 'c']));
+    check('jumeaux b+c regroupés', j(ringUnits(['a', 'b', 'c', 'd'], [['b', 'c']])) === 'a b+c d',
+        ringUnits(['a', 'b', 'c', 'd'], [['b', 'c']]));
+    check('ordre de la paire gardé (gauche, droite)',
+        j(ringUnits(['a', 'c', 'b'], [['b', 'c']])) === 'a b+c', null);
+    check('deux paires', j(ringUnits(['a', 'b', 'c', 'd', 'e'], [['a', 'b'], ['d', 'e']])) ===
+        'a+b c d+e', null);
+    check('paire incomplète non regroupée (autre espace de travail)',
+        j(ringUnits(['a', 'b'], [['b', 'z']])) === 'a b', null);
+    // Les jumeaux dans la place de devant agrandie (1680 × 895, en bas).
+    const g = carouselGeometry(wa, 1200, 0.7, 0.36, 4, 1.4);
+    const t = splitGeometry(g.front, 0.5);
+    check('jumeaux dans la place de devant : 840 + 840 × 895',
+        t.left.x === 120 && t.left.width === 840 && t.right.x === 960 &&
+        t.right.x + t.right.width === 1800 && t.left.y === g.front.y && t.left.height === 895, t);
 }
 
 if (failed) {

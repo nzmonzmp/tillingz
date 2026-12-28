@@ -563,18 +563,18 @@ export default class TillingzExtension extends Extension {
             },
         };
         // Sans objet sur l'écran du carrousel, qui n'a pas de zones, sauf
-        // ceux de la vue à deux fenêtres : coupure verticale (Super+I) pour
-        // y entrer ou en sortir, Super+Maj+I pour en sortir, séparateur
-        // vertical (Super+Maj+K/M) et Super+U pour le remettre au milieu.
+        // ceux des jumeaux : coupure verticale (Super+I) pour les former ou
+        // les séparer, Super+Maj+I pour les séparer, séparateur vertical
+        // (Super+Maj+K/M) et Super+U pour le remettre au milieu.
         const gridOnly = new Set(['separator-up', 'separator-left', 'separator-down',
             'separator-right', 'ratio-reset', 'show-grid', 'split-vertical',
             'split-horizontal', 'unsplit-vertical', 'unsplit-horizontal']);
         const inCarousel = {
-            'split-vertical': c => c.toggleSplit(),
-            'unsplit-vertical': c => c.leaveSplit(),
-            'separator-left': c => c.splitting && c.moveSplit(-1),
-            'separator-right': c => c.splitting && c.moveSplit(1),
-            'ratio-reset': c => c.splitting && c.resetSplit(),
+            'split-vertical': c => c.toggleTwins(),
+            'unsplit-vertical': c => c.untwin(),
+            'separator-left': c => c.twinned && c.moveSplit(-1),
+            'separator-right': c => c.twinned && c.moveSplit(1),
+            'ratio-reset': c => c.twinned && c.resetSplit(),
         };
         for (const [name, handler] of Object.entries(actions)) {
             Main.wm.addKeybinding(name, this._settings,

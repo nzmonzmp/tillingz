@@ -119,10 +119,10 @@ export function carouselGeometry(wa, frontWidth, heightRatio, neighborWidth, n, 
     return {front, vanish, slots, more};
 }
 
-// Vue à deux fenêtres du carrousel : deux fenêtres côte à côte sur toute la
-// zone de travail, de part et d'autre d'un séparateur vertical placé à
+// Jumeaux du carrousel : deux fenêtres côte à côte dans le rectangle `wa`
+// (la place de devant), de part et d'autre d'un séparateur vertical placé à
 // `ratio` de la largeur (borné de 0,1 à 0,9). `gap` comme pour les zones :
-// entier contre le bord de la zone de travail, moitié de chaque côté du
+// entier contre le bord du rectangle, moitié de chaque côté du
 // séparateur. Renvoie {left, right, cut}, cut étant l'abscisse du séparateur.
 export function splitGeometry(wa, ratio, gap = 0) {
     const g = Math.max(0, gap);
@@ -154,4 +154,22 @@ export function splitRatioFrom(wa, gap, side, placed, frame) {
     else
         return null;
     return Math.round(clamp((cut - wa.x) / wa.width, 0.1, 0.9) * 1000) / 1000;
+}
+
+// Membres du cercle : les fenêtres `members` dans l'ordre du cercle, des
+// jumeaux (`twins`, paires [gauche, droite]) regroupés en un seul membre,
+// à la place du premier des deux, dans l'ordre de la paire. Une paire dont
+// une fenêtre manque n'est pas regroupée. Renvoie un tableau de tableaux.
+export function ringUnits(members, twins = []) {
+    const units = [];
+    const done = new Set();
+    for (const w of members) {
+        if (done.has(w))
+            continue;
+        const pair = twins.find(p => p.includes(w) && p.every(x => members.includes(x)));
+        const unit = pair ? [...pair] : [w];
+        unit.forEach(x => done.add(x));
+        units.push(unit);
+    }
+    return units;
 }

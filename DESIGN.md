@@ -581,25 +581,37 @@ dynamique ».
   d'en ajouter d'autres.
 - **Plein écran ↔ cercle : `Super+J`**, la bascule plein écran déjà connue de tillingz :
   index droit sur la rangée de repos, et le même raccourci revient au cercle, comme demandé.
-- **Deux fenêtres côte à côte ↔ cercle : `Super+I`** (demande du 2026-12-29 : « un
-  raccourci clavier permet de mettre un affichage avec deux fenêtres avec un séparateur
-  vertical »). `Super+I` coupe une zone en gauche / droite ; l'écran du carrousel n'a pas
-  de zones, le geste y garde son sens : la fenêtre de devant à gauche, la suivante du
-  cercle à droite, sur toute la hauteur, séparées par un séparateur vertical ; les autres
-  fenêtres sont cachées derrière, sans clone (comme en plein écran). `Super+I` revient au
-  cercle, `Super+Maj+I` (retirer le séparateur vertical) aussi. Le séparateur se règle
-  comme celui des zones : `Super+Maj+K` / `Super+Maj+M` d'un pas (`step`), `Super+U` au
-  milieu, ou à la souris en redimensionnant l'une des deux fenêtres par le bord du
-  séparateur (l'autre suit). Sa place est retenue dans `carousel-split-ratio` (0,5 par
-  défaut, de 0,1 à 0,9), une seule pour l'écran du carrousel, et non dans `layouts`, qui
-  garde les zones de cet écran pour quand le carrousel est coupé. `Super+O` / `Super+L`
-  remplacent la fenêtre active par la suivante / la précédente du cercle ; l'autre reste.
-  Une fenêtre activée autrement prend la place de la fenêtre active. `Super+J` passe en
-  plein écran et revient au cercle ; avec une seule fenêtre, `Super+I` ne fait rien.
+- **Jumeaux : `Super+I`** (demandes du 2026-12-29 : « un raccourci clavier permet de mettre
+  un affichage avec deux fenêtres avec un séparateur vertical », puis « on affiche les deux
+  dans un affichage jumeaux ; le carrousel conserve son comportement de défilement »).
+  `Super+I` coupe une zone en gauche / droite ; l'écran du carrousel n'a pas de zones, le
+  geste y garde son sens : la fenêtre de devant et la suivante du cercle deviennent
+  **jumeaux**, un seul membre du cercle. Devant, ils sont côte à côte dans la place de
+  devant (agrandie par `carousel-front-scale` comme une fenêtre seule), séparés par un
+  séparateur vertical ; les voisines et le reste du cercle restent autour. `Super+O` /
+  `Super+L` font tourner le cercle comme d'habitude : les jumeaux tournent ensemble, et aux
+  autres places ils sont une miniature des deux côte à côte (deux clones vivants dans un
+  cadre à la taille de la place de devant, réduit comme les autres aperçus). Un clic sur
+  elle, ou une rotation, les ramène devant ; la fenêtre active est celle des deux qui
+  l'était en dernier. `Super+I` sur des jumeaux devant les sépare (deux membres côte à côte
+  dans l'ordre du cercle) ; `Super+Maj+I` aussi.
+  Le séparateur se règle comme celui des zones : `Super+Maj+K` / `Super+Maj+M` d'un pas
+  (`step`), `Super+U` au milieu, ou à la souris en redimensionnant l'un des deux par le
+  bord du séparateur (l'autre suit). Sa place est retenue dans `carousel-split-ratio`
+  (0,5 par défaut, de 0,1 à 0,9), **une seule pour tous les jumeaux**, et non dans
+  `layouts`, qui garde les zones de cet écran pour quand le carrousel est coupé.
+  **Plusieurs paires** de jumeaux peuvent coexister ; une fenêtre n'est que dans une paire,
+  et `Super+I` prend la suivante qui est seule (pas une fenêtre en plein écran). Une paire
+  se défait quand l'une des deux se ferme, quitte l'écran du carrousel ou passe en plein
+  écran ; sur un autre espace de travail, elle attend. `Super+J` sur des jumeaux met la
+  fenêtre active en plein écran, l'autre cachée, puis rend les jumeaux.
   Aucun raccourci nouveau : `Super+I` et `Super+Maj+I` sont déjà ceux de tillingz, sans
   conflit dans GNOME ni avec paintz (`Super+Alt+D`, `Super+Alt+Maj+Q`). Alternative
   écartée : une touche propre (`Super+B`, libre), qui serait un raccourci de plus à
   apprendre pour le même geste.
+  *Abandonné* : la première version (`0653de7`) quittait le cercle pour une vue à deux
+  fenêtres, où `Super+O` / `Super+L` remplaçaient la fenêtre active ; nzmonzmp veut garder
+  le défilement du cercle.
 - **Activer / couper : `Super+C`** (C comme carrousel), libre dans GNOME 46 (vérifié sur
   la machine : `Super+A/D/H/N/S/V` et `Super+1..3` sont pris, pas `Super+C`). Main gauche
   seule : pouce sur Super, majeur sur `C`.
@@ -672,14 +684,13 @@ dynamique ».
     voisines visibles à moitié au-dessus et sur 120 px de chaque côté, intermédiaires et
     fenêtre générique au-dessus. Remis à 1 sans recharger : 1200 × 756 tout de suite.
     `gjs -m tests/carousel-geometry.js` passe (géométrie seule, sans GNOME Shell).
-21. Vue à deux fenêtres, 5 fenêtres : `Super+I` met la fenêtre de devant à gauche
-    (960 × 1080) et la suivante à droite, les trois autres cachées ; dix `Super+Maj+M`
-    portent le séparateur à 0,6 (1152 | 768) ; `Super+O` remplace la fenêtre active
-    (gauche, puis droite après un focus à droite) par la suivante du cercle sans toucher à
-    l'autre ; `Super+U` revient à 0,5 ; la fenêtre de gauche redimensionnée à 1152 px par
-    son bord droit (fin de geste) porte le séparateur à 0,6 ; `Super+J` passe en plein écran
-    puis revient au cercle ; `Super+Maj+I` revient au cercle ; `Super+C` dans cette vue rend
-    toutes les fenêtres visibles. Aucune erreur dans le journal.
+21. Jumeaux, 6 fenêtres dont une en plein écran, agrandissement 1,4 : `Super+I` met la
+    fenêtre de devant et la suivante côte à côte dans la place de devant (840 + 840 × 895) ;
+    `Super+O` fait passer la suivante devant, les jumeaux sont une miniature des deux en
+    voisine de gauche ; `Super+L` les ramène devant ; cinq `Super+Maj+M` portent le
+    séparateur à 0,55 (924 | 756), `Super+U` à 0,5 ; `Super+J` met la fenêtre active en plein
+    écran, l'autre cachée, puis rend les jumeaux ; `Super+I` les sépare. Journal sans
+    erreur. Géométrie et regroupement testés par `gjs -m tests/carousel-geometry.js`.
 22. Fenêtre en plein écran (un compteur qui change chaque seconde) dans le cercle de 5
     fenêtres : devant, `Super+O` la fait passer en voisine, où elle est une image fixe (le
     compteur ne bouge plus, les autres restent des clones vivants) ; un clic sur l'image la
