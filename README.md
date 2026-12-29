@@ -258,7 +258,9 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 Ce sont les raccourcis habituels de tillingz, qui changent de sens sur cet écran sans
 zones : ↑ ↓ font tourner le cercle, ← → passent d'un écran à l'autre. Aucun raccourci
 d'application n'est pris : `Ctrl + Tab` reste aux onglets. En plein écran (`Super + J`, ou
-une application en plein écran), `Super + O` / `Super + L` font aussi tourner.
+une application en plein écran), `Super + O` / `Super + L` font aussi tourner. Le plein écran
+de `Super + J` est propre à chaque fenêtre (ou paire de jumeaux) : la suivante arrive dans son
+propre état, et une fenêtre qui revient devant reprend le sien.
 
 Cliquer une fenêtre du cercle la fait passer devant, mais rien ne l'exige : le clavier suffit.
 Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi devant, et une

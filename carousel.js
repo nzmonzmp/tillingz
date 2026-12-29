@@ -59,7 +59,9 @@ export class Carousel {
         this._snaps = new Map(); // fenêtre en plein écran du cercle → image fixe
         this._unfulled = new Set(); // sorties du plein écran par Super+J
         this._signals = [];
-        this._full = false;
+        // Fenêtres (ou jumeaux) mises en plein écran par Super+J : un état par
+        // fenêtre, repris quand elle revient devant.
+        this._fullSet = new Set();
         this._twins = []; // jumeaux : [gauche, droite], un seul membre du cercle
         this._grabbing = false;
         this._syncId = 0;
@@ -242,12 +244,17 @@ export class Carousel {
         units[((i + step) % n + n) % n].lead.activate(global.get_current_time());
     }
 
-    // Bascule plein écran ↔ cercle. Une fenêtre de devant en plein écran
-    // (jeu, F11) en sort et prend la place de devant ; Super+J l'y remet.
+    // Bascule plein écran ↔ cercle, pour la fenêtre de devant seule (ou ses
+    // jumeaux) : chaque fenêtre garde son état, repris quand elle revient
+    // devant. Une fenêtre de devant en plein écran applicatif (jeu, F11) en
+    // sort et prend la place de devant ; Super+J l'y remet.
     toggleFull() {
         const {front} = this._members();
-        if (front?.is_fullscreen() || (front && this._unfulled.has(front) && !this._full)) {
-            this._full = false;
+        if (!front)
+            return;
+        const key = this._twinOf(front) ?? front;
+        if (front.is_fullscreen() || (this._unfulled.has(front) && !this._fullSet.has(key))) {
+            this._fullSet.delete(key);
             if (front.is_fullscreen()) {
                 this._unfulled.add(front);
                 front.unmake_fullscreen();
@@ -258,7 +265,8 @@ export class Carousel {
             this._safeSync();
             return;
         }
-        this._full = !this._full;
+        if (!this._fullSet.delete(key))
+            this._fullSet.add(key);
         this._safeSync();
     }
 
@@ -302,7 +310,8 @@ export class Carousel {
         // Côte à côte dans l'ordre du cercle aussi.
         this._order = this._order.filter(w => w !== next[0]);
         this._order.splice(this._order.indexOf(front) + 1, 0, next[0]);
-        this._full = false;
+        this._fullSet.delete(front);
+        this._fullSet.delete(next[0]);
         this._safeSync();
     }
 
@@ -346,7 +355,7 @@ export class Carousel {
             return;
         const wa = this._ext._monitor(this._index).workArea;
         // En plein écran (Super+J), les jumeaux occupent toute la zone.
-        const front = this._full ? wa : this._geometry(this._index, wa, 1).front;
+        const front = this._fullSet.has(pair) ? wa : this._geometry(this._index, wa, 1).front;
         const sg = this._twinGeometry(front);
         const side = pair.indexOf(win);
         const r = splitRatioFrom(front, this._ext._settings.get_int('gap'), side,
@@ -505,11 +514,18 @@ export class Carousel {
         const pair = fu.length > 1 ? this._twinOf(front) : null;
         if (pair)
             pair.focus = front;
+        // Plein écran (Super+J) de la fenêtre de devant ou de ses jumeaux :
+        // leur état à elles, pas celui du carrousel.
+        for (const k of [...this._fullSet]) {
+            if (Array.isArray(k) ? !this._twins.includes(k) : !k.get_compositor_private())
+                this._fullSet.delete(k);
+        }
+        const full = this._fullSet.has(pair ?? front);
         const geo = this._geometry(index, wa, units.length);
         const i0 = units.indexOf(fu);
         const ring = units.slice(i0 + 1).concat(units.slice(0, i0));
         // Super+J sur des jumeaux : les deux sur toute la zone de travail.
-        const twinGeo = this._twinGeometry(pair && this._full ? wa : geo.front);
+        const twinGeo = this._twinGeometry(pair && full ? wa : geo.front);
         const twinRect = (p, w) => p.indexOf(w) === 0 ? twinGeo.left : twinGeo.right;
 
         // Fenêtre de devant : réelle, visible, au premier plan. Si elle
@@ -518,7 +534,7 @@ export class Carousel {
         // (Super+J), côte à côte sur toute la zone de travail, sans cercle.
         const clone = this._clones.get(front);
         this._show(front);
-        if (front !== prevFront && !this._full && !pair && !clone?._kind?.startsWith?.('twin')) {
+        if (front !== prevFront && !full && !pair && !clone?._kind?.startsWith?.('twin')) {
             const f = front.get_frame_rect();
             if (clone) {
                 const [cx, cy] = clone.get_transformed_position();
@@ -544,13 +560,13 @@ export class Carousel {
             }
             frontRect = twinRect(pair, front);
         } else if (!front.is_fullscreen()) {
-            frontRect = this._full ? wa : this._fit(front, geo.front, wa);
-            this._placeReal(front, frontRect, this._full);
+            frontRect = full ? wa : this._fit(front, geo.front, wa);
+            this._placeReal(front, frontRect, full);
         } else {
             frontRect = front.get_frame_rect();
         }
         this._pointerFollows(front, frontRect, wa,
-            `${front.get_id()}:${this._full}:${pair ? 'j' : ''}`);
+            `${front.get_id()}:${full}:${pair ? 'j' : ''}`);
 
         // Fenêtres de fond : derrière celle de devant, cachées ; leurs
         // clones, réduits pour tenir dans leur place, sont sur le cercle.
@@ -572,7 +588,7 @@ export class Carousel {
             if (actor?.visible)
                 actor.hide();
         }
-        if (this._full)
+        if (full)
             this._clearClones();
         else
             this._updateClones(ring, geo, wa);
@@ -1064,7 +1080,7 @@ export class Carousel {
                 actor.scale_x = actor.scale_y = 1;
             }
         }
-        this._full = false;
+        this._fullSet?.clear();
         this._snaps?.clear();
     }
 

@@ -442,8 +442,10 @@ dynamique ».
   devant. Une fenêtre qui s'ouvre sur l'écran, ou y arrive, entre dans le cercle juste après
   celle de devant et passe devant.
 - **Plein écran ↔ cercle** : la fenêtre de devant est maximisée sur l'écran, le cercle
-  disparaît ; le même raccourci la ramène devant le cercle. En plein écran, tourner amène la
-  suivante en plein écran.
+  disparaît ; le même raccourci la ramène devant le cercle. L'état est propre à chaque fenêtre
+  (ou à chaque paire de jumeaux), et non au carrousel : tourner amène la suivante dans son
+  propre état, et une fenêtre qui revient devant reprend le sien. Un seul drapeau pour tout le
+  carrousel mettait en plein écran toute fenêtre qui passait devant.
 
 **Technique : vraies fenêtres pour devant, clones pour le fond**
 
@@ -668,8 +670,9 @@ dynamique ».
    Petits nombres : 2 fenêtres, devant et la voisine de droite ; 3, devant et les deux
    voisines ; 4, plus l'intermédiaire de droite ; 5, plus celle de gauche.
 2. `Super+L` fait passer la suivante devant, `Super+O` la précédente ; le cercle tourne.
-3. `Super+J` maximise la fenêtre de devant et retire le cercle ; `Super+L` y amène la
-   suivante en plein écran ; `Super+J` revient au cercle.
+3. `Super+J` maximise la fenêtre de devant et retire le cercle ; `Super+L` amène la
+   suivante dans son propre état (au cercle si elle n'a jamais eu `Super+J`) ; `Super+O`
+   ramène la première, de nouveau en plein écran ; `Super+J` sur elle revient au cercle.
 4. Un clic sur un clone (voisine ou fond) fait passer sa fenêtre devant. Un clic sur la
    fenêtre générique fait passer devant la première fenêtre qu'elle contient ; après
    `Super+L` puis `Super+O`, elle contient de nouveau les mêmes fenêtres. Fermer des
@@ -740,6 +743,10 @@ dynamique ».
 24. `carousel-pointer-follows` vrai, pointeur en haut à gauche de l'écran du carrousel :
     `Super+L` le porte au centre de la nouvelle fenêtre de devant (2160, 633) ; `Super+I`
     au centre du jumeau actif ; faux, il ne bouge pas.
+25. Cinq fenêtres, `Super+J` sur F1 : F1 sur toute la zone de travail. `Super+L` : la
+    suivante devant, à sa taille de devant, cercle visible. `Super+O` : F1 de nouveau sur toute
+    la zone. Des jumeaux mis en plein écran par `Super+J`, quittés par `Super+L`, reprennent
+    toute la zone au retour (`Super+O`) ; la fenêtre seule entre les deux reste au cercle.
 
 ## 4. Implémentation (GNOME 46)
 
