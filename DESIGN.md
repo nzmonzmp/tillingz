@@ -491,7 +491,7 @@ dynamique ».
   - un clic sur l'image, ou une rotation, la ramène devant, en plein écran comme avant ;
   - devant, `Super+O` / `Super+L` font tourner le cercle ; `Super+J` la fait sortir du
     plein écran (`unmake_fullscreen`) : elle prend la place de devant et le cercle
-    réapparaît ; `Super+J` de nouveau la remet en plein écran. `Super+K` / `Super+M`
+    réapparaît ; `Super+J` de nouveau la remet en plein écran. `Super+←` / `Super+M`
     l'envoient toujours en plein écran sur l'écran voisin. Une application qui refuse de
     quitter le plein écran y reste : régler le jeu en mode fenêtré le fait entrer dans le
     cercle comme une fenêtre ordinaire.
@@ -553,7 +553,12 @@ dynamique ».
   place de devant, puis l'envoie sur l'écran si besoin. `move_to_monitor` seul ne suffit
   pas : mutter laisse sur son écran une fenêtre plus haute que la zone de travail du
   carrousel (une zone de l'écran portrait, 1551 px de haut).
-- **Sortir du cercle vers un autre écran** : au clavier (`Super+K` / `Super+M`), la fenêtre
+- **`Super+K` fait comme `Super+↑`** sur l'écran du carrousel (demande du 2026-12-29 : « dans
+  le carrousel super+k fait comme super+haut ») : il fait tourner le cercle, comme `Super+O`.
+  `move-left` porte `Super+K` et `Super+←` ; son gestionnaire ne reçoit pas la touche, lue
+  dans l'événement en cours (`Clutter.get_current_event`). Ailleurs, `Super+K` garde son
+  sens (zone de gauche).
+- **Sortir du cercle vers un autre écran** : au clavier (`Super+←` / `Super+M`), la fenêtre
   va dans la zone la plus proche de l'écran voisin (`_moveCarousel`). Sortie autrement
   (raccourci de GNOME `Super+Maj+←/→`, application qui se déplace), elle entre dans la zone
   de son nouvel écran sous son centre (`_releaseLeavers`, qui retient l'écran de chaque
@@ -642,7 +647,7 @@ dynamique ».
    fenêtre générique fait passer devant la première fenêtre qu'elle contient ; après
    `Super+L` puis `Super+O`, elle contient de nouveau les mêmes fenêtres. Fermer des
    fenêtres jusqu'à 6 retire la fenêtre générique et dessine les 6.
-5. `Super+K` / `Super+M` vers l'écran portrait sort la fenêtre de devant du cercle et la
+5. `Super+M` (ou `Super+←`, selon le côté) vers l'écran portrait sort la fenêtre de devant du cercle et la
    range dans une zone ; la direction opposée l'y fait revenir, devant, même quand elle
    est plus haute que l'écran du carrousel.
 6. Une fenêtre qui s'ouvre sur l'écran du carrousel, mesurée ou non, arrive devant.
@@ -698,6 +703,11 @@ dynamique ».
     compteur ne bouge plus, les autres restent des clones vivants) ; un clic sur l'image la
     ramène devant, en plein écran ; `Super+O` aussi ; `Super+J` la sort du plein écran à la
     place de devant (1680 × 895), `Super+J` l'y remet. Journal sans erreur.
+23. Sur l'écran du carrousel, `Super+K` et `Super+↑` font comme `Super+O` (la précédente
+    devant), `Super+↓` comme `Super+L` (la suivante). Hors du cercle, `Super+K` n'est pas
+    détourné (seulement si la fenêtre active est dans le cercle). (`Super+←` n'a pas pu être essayé dans le Shell sans
+    écran, où GNOME garde ce raccourci ; appelé directement, il sort la fenêtre vers l'écran
+    voisin.)
 
 ## 4. Implémentation (GNOME 46)
 

@@ -247,7 +247,8 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 | La suivante passe devant | `Super + L` (↓) |
 | La précédente passe devant | `Super + O` (↑) |
 | Plein écran ↔ cercle (fenêtre de devant) | `Super + J` |
-| Sortir la fenêtre de devant vers l'écran voisin | `Super + K` / `Super + M` (← / →) |
+| Tourner aussi : comme `Super + O` | `Super + K` |
+| Sortir la fenêtre de devant vers l'écran voisin | `Super + ←` / `Super + M` (`Super + →`) |
 | Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
 | Jumeaux : la fenêtre de devant et la suivante côte à côte ↔ séparées | `Super + I` (`Super + Maj + I` les sépare) |
 | Déplacer le séparateur des jumeaux | `Super + Maj + K` / `Super + Maj + M` ; `Super + U` au milieu |
@@ -281,7 +282,7 @@ plein écran (jeu, vidéo, `F11`) prend sa place dans le cercle comme les autres
 c'est une **image fixe**, prise quand elle quitte le devant (en mémoire, jamais sur le
 disque), et non un aperçu vivant ; devant, elle reste en plein écran, sans être
 redimensionnée. `Super + O` / `Super + L` font tourner le cercle depuis elle, `Super + J` la
-sort du plein écran à la place de devant (et l'y remet), `Super + K` / `Super + M`
+sort du plein écran à la place de devant (et l'y remet), `Super + ←` / `Super + M`
 l'envoient en plein écran sur l'écran voisin. Un jeu qui refuse de quitter le plein écran
 entre dans le cercle comme une fenêtre ordinaire si on le règle en mode fenêtré.
 

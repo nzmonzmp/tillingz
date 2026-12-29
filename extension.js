@@ -529,7 +529,9 @@ export default class TillingzExtension extends Extension {
     _bindKeys() {
         const actions = {
             'move-up': () => this._moveFocused('up'),
-            'move-left': () => this._moveFocused('left'),
+            // Sur l'écran du carrousel, Super+K fait comme Super+↑ (demande
+            // du 2026-12-29) ; Super+← garde son sens.
+            'move-left': () => this._moveFocused(this._carouselKey() ? 'up' : 'left'),
             'move-down': () => this._moveFocused('down'),
             'move-right': () => this._moveFocused('right'),
             'toggle-full': () => this._toggleFocused(),
@@ -594,6 +596,19 @@ export default class TillingzExtension extends Extension {
                 });
             this._keys.push(name);
         }
+    }
+
+    // Vrai si la touche du raccourci en cours est K (et non la flèche ←) et
+    // que la fenêtre active est dans le carrousel. Le gestionnaire d'un
+    // raccourci ne reçoit pas la touche (move-left porte K et ←) : on la lit
+    // dans l'événement en cours de traitement.
+    _carouselKey() {
+        let sym = 0;
+        try {
+            sym = Clutter.get_current_event()?.get_key_symbol?.() ?? 0;
+        } catch {}
+        return (sym === Clutter.KEY_k || sym === Clutter.KEY_K) &&
+            !!this._carousel?.inRing(global.display.focus_window);
     }
 
     // --------------------------------------------------------------- écrans
