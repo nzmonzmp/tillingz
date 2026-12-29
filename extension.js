@@ -82,6 +82,8 @@ const ANIM_FRAME_MS = 16;
 // Ligne affichée sur un séparateur qui se déplace : largeur (px), temps
 // d'affichage après la fin du mouvement et durée du fondu (ms).
 const LINE_PX = 20;
+// Attente maximale (ms) de la première image d'une fenêtre qui s'ouvre.
+const FIRST_FRAME_MAX_MS = 1500;
 const LINE_HOLD_MS = 400;
 const LINE_FADE_MS = 300;
 // Couleur des lignes : le violet d'accent de GNOME (#9141ac).
@@ -464,6 +466,8 @@ export default class TillingzExtension extends Extension {
         for (const [actor, ids] of this._pendingFrames) {
             for (const id of ids)
                 actor.disconnect(id);
+            if (ids.timer)
+                GLib.source_remove(ids.timer);
         }
         this._pendingFrames = null;
 
@@ -2031,24 +2035,38 @@ export default class TillingzExtension extends Extension {
     }
 
     // On attend la première image : l'application est alors connue et la
-    // fenêtre a sa taille initiale.
+    // fenêtre a sa taille initiale. Si `first-frame` n'arrive pas (il peut
+    // être émis avant que la fenêtre nous soit annoncée), on n'attend pas
+    // plus de FIRST_FRAME_MAX_MS : sans cela, la fenêtre ne serait jamais
+    // rangée ni prise dans le carrousel (vu dans le Shell sans écran).
     _onWindowCreated(win) {
         const actor = win.get_compositor_private();
         if (!actor)
             return;
         const done = () => {
-            for (const id of this._pendingFrames?.get(actor) ?? [])
+            const ids = this._pendingFrames?.get(actor);
+            if (!ids)
+                return false;
+            for (const id of ids)
                 actor.disconnect(id);
-            this._pendingFrames?.delete(actor);
+            if (ids.timer)
+                GLib.source_remove(ids.timer);
+            this._pendingFrames.delete(actor);
+            return true;
+        };
+        const ready = () => {
+            if (done() && !this._probeMinSize(win))
+                this._restore(win);
         };
         const ids = [
-            actor.connect('first-frame', () => {
-                done();
-                if (!this._probeMinSize(win))
-                    this._restore(win);
-            }),
+            actor.connect('first-frame', ready),
             actor.connect('destroy', done),
         ];
+        ids.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FIRST_FRAME_MAX_MS, () => {
+            ids.timer = 0;
+            ready();
+            return GLib.SOURCE_REMOVE;
+        });
         this._pendingFrames.set(actor, ids);
     }
 

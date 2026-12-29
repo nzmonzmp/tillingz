@@ -121,6 +121,12 @@ continue de marcher si les écrans changent.
   et l'état maximisé de sa session après la première image). Si toutes les places sont tenues, elle va à la dernière place utilisée
   par l'application ; une application jamais rangée reste où GNOME la met. Fermer une
   fenêtre ne fait rien oublier ; la déplacer à la souris hors de sa zone vide sa place.
+  **Première image** : tout ce qui suit l'ouverture (rangement, mesure, entrée dans le
+  carrousel) attend le signal `first-frame` de la fenêtre. Il peut être émis avant que la
+  fenêtre soit annoncée (`window-created`) : la fenêtre restait alors en attente pour
+  toujours, ni rangée ni dans le carrousel (vu le 2026-12-29 dans le Shell sans écran, toutes
+  les fenêtres d'une application à la fois). Au bout de 1,5 s (`FIRST_FRAME_MAX_MS`), on
+  n'attend plus. Critère : quatre fenêtres ouvertes ensemble sont toutes rangées.
   Chaque application retient aussi sa **taille minimale** (`min: {width, height}`), mesurée
   à l'ouverture (`_probeMinSize`) : à la première image d'une fenêtre dont l'application
   n'a pas de largeur et de hauteur minimales retenues (rien n'est mesuré si la mémoire des
