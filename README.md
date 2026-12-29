@@ -400,7 +400,8 @@ retenue sur l'écran (après un déverrouillage), c'est la fenêtre rangée la p
 utilisée qui compte. Sur chaque
 séparateur entre le bord de l'écran et cette zone, son côté prend la part, l'autre côté le
 reste, et les coupures de l'autre côté gardent leurs proportions. Les tailles minimales des
-fenêtres passent avant. La disposition enregistrée n'est pas modifiée : à 0, les coupures
+fenêtres passent avant. Un clic sur une fenêtre lui donne aussi sa part, même dans une
+application qui commence un déplacement dès la pression (Firefox). La disposition enregistrée n'est pas modifiée : à 0, les coupures
 réglées à la main reviennent telles quelles. Pendant que l'option est active, déplacer un
 séparateur entre le bord de l'écran et la zone active (clavier ou souris) règle la part
 elle-même (`focus-ratio` est enregistré : 0,70 → 0,71…) ; les autres séparateurs se règlent

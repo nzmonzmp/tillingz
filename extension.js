@@ -33,6 +33,9 @@ const SETTLE_US = 1000 * 1000;
 // Distance au bord d'un écran, en pixels, à laquelle une fenêtre lâchée à la
 // souris est rangée dans une zone.
 const EDGE_PX = 16;
+// Pointeur bougé de moins que cela entre la prise et la relâche : un clic,
+// pas un geste (voir _endGrab).
+const CLICK_PX = 4;
 // Rafraîchissement de l'aperçu pendant un déplacement à la souris.
 const PREVIEW_POLL_MS = 30;
 const PREVIEW_ANIM_MS = 150;
@@ -2672,7 +2675,7 @@ export default class TillingzExtension extends Extension {
             this._startPreview(win);
         const entry = this._isManageable(win) ? this._entry(win) : null;
         this._grab = entry && entry.zone !== 'full'
-            ? {win, op, rect: rectOf(win.get_frame_rect())}
+            ? {win, op, rect: rectOf(win.get_frame_rect()), pointer: global.get_pointer()}
             : null;
         if (this._grab && !this._isMoveOp(op))
             this._startLiveResize(this._grab);
@@ -2697,6 +2700,22 @@ export default class TillingzExtension extends Extension {
     _endGrab(win, op, grab) {
         if (!this._isManageable(win))
             return;
+
+        // Un clic, pas un geste : une application (Firefox) commence le
+        // déplacement dès la pression, qui donne aussi le focus. La prise a
+        // arrêté l'agrandissement de sa zone (focus-ratio) : la fenêtre
+        // reprend sa zone, à la taille que lui donne le focus.
+        if (grab?.win === win && this._tracked.has(win)) {
+            const [x, y] = global.get_pointer();
+            const [x0, y0] = grab.pointer;
+            if (Math.abs(x - x0) < CLICK_PX && Math.abs(y - y0) < CLICK_PX) {
+                const entry = this._tracked.get(win);
+                const index = this._indexOf(entry.connector);
+                if (index >= 0 && !isMaximizedAny(win) && !win.is_fullscreen())
+                    this._place(win, this._zoneRect(this._monitor(index), entry.zone, this._wsOf(win)));
+                return;
+            }
+        }
 
         // Fenêtre lâchée contre un bord extérieur d'écran : on la range dans
         // la zone correspondante (après mutter, qui a pu la tuiler à 50 %).

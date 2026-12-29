@@ -173,7 +173,11 @@ continue de marcher si les écrans changent.
   Clés `remember-windows` (activé par défaut) et `window-memory` (JSON), réglables et
   effaçables dans les préférences.
 - **La souris garde son comportement d'origine** : un clic donne le focus, et une fenêtre
-  déplacée à la souris redevient libre. Lâchée contre un **bord** d'écran (à 16 px près),
+  déplacée à la souris redevient libre. Certaines applications (Firefox) commencent le
+  déplacement dès la pression : une prise relâchée sans que le pointeur ait bougé de 4 px
+  (`CLICK_PX`) est un clic, et la fenêtre reprend sa zone à la taille que lui donne le focus
+  (`focus-ratio`). Sans cela, la prise arrêtait l'agrandissement commencé par le focus, et la
+  fenêtre restait à sa petite taille pendant que les autres lui cédaient la place. Lâchée contre un **bord** d'écran (à 16 px près),
   elle est rangée dans une zone de tillingz, au ratio courant. Le bord partagé avec l'écran
   voisin compte aussi : le pointeur ne s'y arrête pas, il faut lâcher dans la bande de 16 px
   (par exemple le bord droit de l'écran de gauche pour `DROITE`). Selon l'écran : sur un écran coupé verticalement, ← `GAUCHE`, → `DROITE`, ↑ plein écran ; sur un
@@ -747,6 +751,10 @@ dynamique ».
     suivante devant, à sa taille de devant, cercle visible. `Super+O` : F1 de nouveau sur toute
     la zone. Des jumeaux mis en plein écran par `Super+J`, quittés par `Super+L`, reprennent
     toute la zone au retour (`Super+O`) ; la fenêtre seule entre les deux reste au cercle.
+26. `focus-ratio` à 0,7, deux fenêtres en haut et en bas de l'écran portrait, focus en bas ;
+    un clic sur celle du haut, qui commence un déplacement dès la pression, la porte à
+    1322 px de haut et ramène celle du bas à 566 px (avant : elle restait à 566 px, les deux
+    à 566 px). Un vrai glisser la libère toujours.
 
 ## 4. Implémentation (GNOME 46)
 
