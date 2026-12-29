@@ -636,6 +636,16 @@ dynamique ».
   *Abandonné* : la première version (`0653de7`) quittait le cercle pour une vue à deux
   fenêtres, où `Super+O` / `Super+L` remplaçaient la fenêtre active ; nzmonzmp veut garder
   le défilement du cercle.
+- **Le pointeur suit la fenêtre active** (`carousel-pointer-follows`, faux par défaut ;
+  demande du 2026-12-29 : « l'encodeur de scroll n'est pas sur la fenêtre active »).
+  L'encodeur du clavier envoie des événements de molette, qui vont, sous Wayland, à la
+  fenêtre sous le pointeur ; dans le carrousel, le pointeur reste souvent sur un aperçu ou
+  une autre place. Réglage vrai : quand la fenêtre active change (rotation, jumeaux,
+  `Super+J`, clic sur un aperçu), si le pointeur est sur l'écran du carrousel et hors d'elle,
+  il saute en son centre (`warp_pointer`). **Compromis** : le pointeur saute ; il ne bouge
+  pas s'il est déjà sur la fenêtre active ou sur un autre écran. Écarté : envoyer la molette
+  à la fenêtre active quelle que soit la position du pointeur, ce que GNOME ne permet pas à
+  une extension sans intercepter tous les événements de la souris.
 - **Activer / couper : `Super+C`** (C comme carrousel), libre dans GNOME 46 (vérifié sur
   la machine : `Super+A/D/H/N/S/V` et `Super+1..3` sont pris, pas `Super+C`). Main gauche
   seule : pouce sur Super, majeur sur `C`.
@@ -727,6 +737,9 @@ dynamique ».
     détourné (seulement si la fenêtre active est dans le cercle). (`Super+←` n'a pas pu être essayé dans le Shell sans
     écran, où GNOME garde ce raccourci ; appelé directement, il sort la fenêtre vers l'écran
     voisin.)
+24. `carousel-pointer-follows` vrai, pointeur en haut à gauche de l'écran du carrousel :
+    `Super+L` le porte au centre de la nouvelle fenêtre de devant (2160, 633) ; `Super+I`
+    au centre du jumeau actif ; faux, il ne bouge pas.
 
 ## 4. Implémentation (GNOME 46)
 

@@ -265,6 +265,11 @@ Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi d
 fenêtre qui s'ouvre sur cet écran arrive devant, juste après l'ancienne : `Super + O` y ramène.
 Couper le carrousel rend toutes les fenêtres visibles, à leur place de devant.
 
+La molette (et l'encodeur d'un clavier, qui envoie des événements de molette) agit sur la
+fenêtre sous le pointeur. Avec le réglage `carousel-pointer-follows` (préférences, « Le
+pointeur suit la fenêtre active »), le pointeur saute au centre de la fenêtre qui passe
+devant, s'il était ailleurs sur l'écran du carrousel.
+
 **Jumeaux** : `Super + I`, qui coupe une zone en gauche / droite ailleurs, soude sur cet écran
 la fenêtre de devant et la suivante du cercle : côte à côte dans la place de devant, séparées
 par un séparateur vertical, elles sont un seul membre du cercle, qui continue de tourner

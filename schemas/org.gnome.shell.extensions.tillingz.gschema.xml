@@ -184,6 +184,11 @@
       <summary>Place du séparateur des jumeaux du carrousel, en part de la largeur de la place de devant</summary>
       <description>Super+I (split-vertical) soude, sur l'écran du carrousel, la fenêtre de devant et la suivante en jumeaux : côte à côte dans la place de devant, un seul membre du cercle, qui continue de tourner. Super+Maj+K/M déplacent le séparateur d'un pas (step), Super+U le remet au milieu ; un redimensionnement à la souris par le bord du séparateur le déplace aussi. Une seule valeur pour tous les jumeaux.</description>
     </key>
+    <key name="carousel-pointer-follows" type="b">
+      <default>false</default>
+      <summary>Le pointeur suit la fenêtre active du carrousel</summary>
+      <description>Quand une autre fenêtre passe devant (rotation, jumeaux, Super+J, clic sur un aperçu), le pointeur, s'il est sur l'écran du carrousel hors d'elle, saute en son centre : la molette (ou l'encodeur d'un clavier) agit sur elle.</description>
+    </key>
     <key name="carousel-neighbor-width" type="d">
       <range min="0.34" max="0.5"/>
       <default>0.36</default>

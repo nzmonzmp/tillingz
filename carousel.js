@@ -535,14 +535,22 @@ export class Carousel {
         // En plein écran (jeu, F11), elle reste telle que l'application l'a
         // mise ; trop grande pour la place de devant, elle est agrandie à sa
         // taille minimale (_fit).
+        // Où est la fenêtre active une fois posée (pour le pointeur).
+        let frontRect;
         if (pair) {
             for (const w of pair) {
                 this._show(w);
                 this._placeReal(w, twinRect(pair, w), false);
             }
+            frontRect = twinRect(pair, front);
         } else if (!front.is_fullscreen()) {
-            this._placeReal(front, this._fit(front, geo.front, wa), this._full);
+            frontRect = this._full ? wa : this._fit(front, geo.front, wa);
+            this._placeReal(front, frontRect, this._full);
+        } else {
+            frontRect = front.get_frame_rect();
         }
+        this._pointerFollows(front, frontRect, wa,
+            `${front.get_id()}:${this._full}:${pair ? 'j' : ''}`);
 
         // Fenêtres de fond : derrière celle de devant, cachées ; leurs
         // clones, réduits pour tenir dans leur place, sont sur le cercle.
@@ -571,6 +579,25 @@ export class Carousel {
         this._lastFront.set(ws, front);
         this._restack();
         this._queueRecheck();
+    }
+
+    // Réglage carousel-pointer-follows : quand la fenêtre active du
+    // carrousel change (rotation, jumeaux, Super+J, clic sur un aperçu), le
+    // pointeur, s'il est sur l'écran du carrousel hors d'elle, va en son
+    // centre : la molette (et l'encodeur d'un clavier, qui envoie des
+    // événements de molette) agit sur la fenêtre sous le pointeur.
+    _pointerFollows(front, rect, wa, key) {
+        if (key === this._pointerKey)
+            return;
+        this._pointerKey = key;
+        if (!this._settings.get_boolean('carousel-pointer-follows') || !rect)
+            return;
+        const [px, py] = global.get_pointer();
+        const inside = (r, x, y) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+        if (!inside(wa, px, py) || inside(rect, px, py))
+            return;
+        Clutter.get_default_backend().get_default_seat().warp_pointer(
+            Math.round(rect.x + rect.width / 2), Math.round(rect.y + rect.height / 2));
     }
 
     // Revérification tant qu'un cadre demandé n'est pas obtenu : sous

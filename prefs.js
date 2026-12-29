@@ -188,6 +188,12 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('carousel-front-scale', frontScale, 'value', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(frontScale);
+        const pointerFollows = new Adw.SwitchRow({
+            title: 'Le pointeur suit la fenêtre active',
+            subtitle: 'Il saute au centre de la fenêtre qui passe devant, pour que la molette agisse sur elle',
+        });
+        settings.bind('carousel-pointer-follows', pointerFollows, 'active', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(pointerFollows);
         const neighborWidth = new Adw.SpinRow({
             title: 'Largeur des deux voisines',
             subtitle: 'Part de la largeur de l\'écran (au moins un tiers) ; la moitié de leur hauteur dépasse au-dessus de la fenêtre de devant',
