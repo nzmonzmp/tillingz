@@ -100,7 +100,13 @@ export default class TillingzPreferences extends ExtensionPreferences {
             adjustment: new Gtk.Adjustment({lower: 0, upper: 64, step_increment: 1}),
         });
         settings.bind('gap', gap, 'value', Gio.SettingsBindFlags.DEFAULT);
+        const lines = new Adw.SwitchRow({
+            title: 'Afficher les séparateurs',
+            subtitle: 'Ligne violette quand un séparateur bouge, grille tenue avec Super',
+        });
+        settings.bind('show-separators', lines, 'active', Gio.SettingsBindFlags.DEFAULT);
         layout.add(gap);
+        layout.add(lines);
         const focusRatio = new Adw.SpinRow({
             title: 'Zone active agrandie',
             subtitle: 'Part de l\'écran prise par la zone de la fenêtre active, en direct au changement de focus (0 : coupures réglées à la main ; écrans à zones seulement)',

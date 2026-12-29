@@ -170,7 +170,8 @@ trois colonnes à un tiers chacune).
 **Animations** : les fenêtres que tillingz range ou redimensionne y vont progressivement,
 en une demi-seconde environ. Quand un séparateur bouge, toute la grille de l'écran
 s'affiche : une ligne lumineuse de 20 px, en dégradé, sur chaque séparateur ; celles qui
-bougent suivent les fenêtres, puis toutes s'effacent. Elles sont violettes. Après un
+bougent suivent les fenêtres, puis toutes s'effacent. Elles sont violettes ; le réglage
+`show-separators` (préférences, « Afficher les séparateurs ») les supprime toutes. Après un
 raccourci de tillingz, ou une fenêtre lâchée à la souris avec `Super`, la grille de l'écran
 de la fenêtre active reste affichée tant que `Super` est enfoncé : on voit les zones
 changer au fil des raccourcis, et la grille s'efface quand on relâche `Super`. Quand la

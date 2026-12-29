@@ -285,6 +285,13 @@ terminal capable de descendre bien plus bas.
   400 ms puis s'effacent en 300 ms. Aucune ligne n'est affichée (séparateur déplacé, grille
   tenue) si la fenêtre du dessus de l'écran est maximisée ou en plein écran
   (`_screenCovered`) ; la grille tenue s'efface dès qu'une fenêtre prend tout l'écran.
+  **Réglage `show-separators`** (vrai par défaut ; demande du 2026-12-29 : « sur l'écran de
+  droite, supprime l'affichage avec les barres violettes ») : faux, aucune ligne n'est
+  dessinée (`_showLine` ne fait rien, celles affichées sont retirées au changement), ni au
+  déplacement d'un séparateur (raccourci, souris, zone active agrandie qui suit le focus),
+  ni pour la grille tenue ou `Super+Y`. Les zones et les séparateurs fonctionnent de même.
+  Critère : `Super+Maj+O` sur un écran coupé haut / bas dessine une ligne (réglage vrai),
+  aucune (réglage faux).
 - **Redimensionnement à la souris en direct** : pendant la prise (`grab-op-begin` sans
   déplacement), `_updateLiveResize` relit le cadre de la fenêtre toutes les 16 ms, déplace
   les séparateurs de ses bords dans une copie de la disposition (`_dragSeparators`, partagé

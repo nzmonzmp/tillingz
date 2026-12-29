@@ -119,6 +119,11 @@
       <default>0</default>
       <summary>Espace entre les fenêtres, en pixels</summary>
     </key>
+    <key name="show-separators" type="b">
+      <default>true</default>
+      <summary>Afficher les séparateurs (lignes violettes)</summary>
+      <description>Ligne violette sur un séparateur qui se déplace (raccourci, souris, zone active agrandie), et grille tenue tant que Super est enfoncé (Super+Y). Faux : rien n'est dessiné ; les zones fonctionnent de même.</description>
+    </key>
     <key name="orientation-overrides" type="a{ss}">
       <default>{}</default>
       <summary>Orientation forcée de la coupure, par connecteur</summary>

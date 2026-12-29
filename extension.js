@@ -438,6 +438,10 @@ export default class TillingzExtension extends Extension {
         this._focusZones = new Map(); // connecteur → zone de la dernière fenêtre active
         this._connect(global.display, 'notify::focus-window', () => this._onFocusZone());
         this._connect(this._settings, 'changed::focus-ratio', () => this._reapplyAll());
+        this._connect(this._settings, 'changed::show-separators', () => {
+            for (const key of [...this._lines?.keys() ?? []])
+                this._removeLine(key);
+        });
 
         this._carousel = new Carousel(this, {isMaximized, isMaximizedAny, maximize, unmaximize});
         this._carousel.enable();
@@ -1112,6 +1116,9 @@ export default class TillingzExtension extends Extension {
     // glisse jusqu'à `to` au lieu de s'y mettre tout de suite. Tant que la
     // grille est tenue (_holdGrid), toute ligne reste affichée.
     _showLine(key, split, from, to, live = false, animate = !live) {
+        // Réglage show-separators : rien n'est dessiné.
+        if (!this._settings.get_boolean('show-separators'))
+            return;
         let line = this._lines.get(key);
         if (!line) {
             const [r, g, b] = LINE_COLOR;
