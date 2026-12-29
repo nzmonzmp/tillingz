@@ -271,7 +271,8 @@ par un séparateur vertical, elles sont un seul membre du cercle, qui continue d
 autour (`Super + O` / `Super + L`). Ailleurs dans le cercle, elles sont une miniature des deux
 côte à côte. Le séparateur se déplace au clavier comme celui des zones, ou à la souris en
 redimensionnant l'une des deux par ce bord ; sa place est retenue (`carousel-split-ratio`).
-`Super + I` sur des jumeaux devant les sépare. Plusieurs paires peuvent coexister. `Super + I` revient au
+`Super + I` sur des jumeaux devant les sépare. `Super + J` les met tous deux sur tout l'écran,
+côte à côte (le cercle caché), et les rend. Plusieurs paires peuvent coexister. `Super + I` revient au
 cercle.
 
 **Fenêtres trop grandes et plein écran.** Seule la fenêtre de devant est montrée telle

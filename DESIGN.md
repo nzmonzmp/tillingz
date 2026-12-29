@@ -623,8 +623,12 @@ dynamique ».
   **Plusieurs paires** de jumeaux peuvent coexister ; une fenêtre n'est que dans une paire,
   et `Super+I` prend la suivante qui est seule (pas une fenêtre en plein écran). Une paire
   se défait quand l'une des deux se ferme, quitte l'écran du carrousel ou passe en plein
-  écran ; sur un autre espace de travail, elle attend. `Super+J` sur des jumeaux met la
-  fenêtre active en plein écran, l'autre cachée, puis rend les jumeaux.
+  écran ; sur un autre espace de travail, elle attend. **`Super+J` sur des jumeaux** (demande
+  du 2026-12-29 : « quand je fais super+j de jumeaux, c'est les jumeaux qui passent en plein
+  écran ») : les deux, côte à côte sur toute la zone de travail de l'écran, avec le même
+  séparateur (`carousel-split-ratio`, réglé de la même façon), le cercle caché ; `Super+J`
+  les rend à la place de devant. Ce n'est pas le plein écran applicatif (`make_fullscreen`)
+  mais un agencement de la paire.
   Aucun raccourci nouveau : `Super+I` et `Super+Maj+I` sont déjà ceux de tillingz, sans
   conflit dans GNOME ni avec paintz (`Super+Alt+D`, `Super+Alt+Maj+Q`). Alternative
   écartée : une touche propre (`Super+B`, libre), qui serait un raccourci de plus à
@@ -708,8 +712,10 @@ dynamique ».
     fenêtre de devant et la suivante côte à côte dans la place de devant (840 + 840 × 895) ;
     `Super+L` fait passer la suivante devant, les jumeaux sont une miniature des deux en
     voisine de gauche ; `Super+O` les ramène devant ; cinq `Super+Maj+M` portent le
-    séparateur à 0,55 (924 | 756), `Super+U` à 0,5 ; `Super+J` met la fenêtre active en plein
-    écran, l'autre cachée, puis rend les jumeaux ; `Super+I` les sépare. Journal sans
+    séparateur à 0,55 (924 | 756), `Super+U` à 0,5 ; `Super+J` les met côte à côte sur toute
+    la zone de travail (960 + 960 × 1080, sans aperçu), où deux `Super+Maj+M` portent le
+    séparateur à 0,52 (998 | 922), puis les rend à la place de devant avec ce séparateur
+    (874 | 806) ; `Super+I` les sépare. Journal sans
     erreur. Géométrie et regroupement testés par `gjs -m tests/carousel-geometry.js`.
 22. Fenêtre en plein écran (un compteur qui change chaque seconde) dans le cercle de 5
     fenêtres : devant, `Super+L` la fait passer en voisine, où elle est une image fixe (le

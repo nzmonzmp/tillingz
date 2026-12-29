@@ -342,10 +342,11 @@ export class Carousel {
     // séparateur : le séparateur suit, et l'autre avec lui.
     _learnSplit(win) {
         const pair = this._twinOf(win);
-        if (!pair || this._full || this._index < 0)
+        if (!pair || this._index < 0)
             return;
         const wa = this._ext._monitor(this._index).workArea;
-        const front = this._geometry(this._index, wa, 1).front;
+        // En plein écran (Super+J), les jumeaux occupent toute la zone.
+        const front = this._full ? wa : this._geometry(this._index, wa, 1).front;
         const sg = this._twinGeometry(front);
         const side = pair.indexOf(win);
         const r = splitRatioFrom(front, this._ext._settings.get_int('gap'), side,
@@ -507,13 +508,14 @@ export class Carousel {
         const geo = this._geometry(index, wa, units.length);
         const i0 = units.indexOf(fu);
         const ring = units.slice(i0 + 1).concat(units.slice(0, i0));
-        const twinGeo = this._twinGeometry(geo.front);
+        // Super+J sur des jumeaux : les deux sur toute la zone de travail.
+        const twinGeo = this._twinGeometry(pair && this._full ? wa : geo.front);
         const twinRect = (p, w) => p.indexOf(w) === 0 ? twinGeo.left : twinGeo.right;
 
         // Fenêtre de devant : réelle, visible, au premier plan. Si elle
         // arrive du cercle, elle part de la place de son clone. Des jumeaux
         // sont côte à côte dans la place de devant ; en plein écran
-        // (Super+J), seule la fenêtre active est montrée.
+        // (Super+J), côte à côte sur toute la zone de travail, sans cercle.
         const clone = this._clones.get(front);
         this._show(front);
         if (front !== prevFront && !this._full && !pair && !clone?._kind?.startsWith?.('twin')) {
@@ -533,7 +535,7 @@ export class Carousel {
         // En plein écran (jeu, F11), elle reste telle que l'application l'a
         // mise ; trop grande pour la place de devant, elle est agrandie à sa
         // taille minimale (_fit).
-        if (pair && !this._full) {
+        if (pair) {
             for (const w of pair) {
                 this._show(w);
                 this._placeReal(w, twinRect(pair, w), false);
@@ -547,10 +549,7 @@ export class Carousel {
         // Une fenêtre en plein écran y est une image fixe, prise quand elle
         // entre dans le cercle (en quittant le devant, le plus souvent).
         // Des jumeaux y gardent leur place côte à côte, cachés.
-        const behind = ring.flat();
-        if (pair && this._full)
-            behind.push(...pair.filter(w => w !== front));
-        for (const w of behind) {
+        for (const w of ring.flat()) {
             const actor = w.get_compositor_private();
             const twin = this._twinOf(w);
             if (w.is_fullscreen()) {
@@ -558,7 +557,8 @@ export class Carousel {
                     this._snapshot(w, actor);
             } else {
                 this._snaps.delete(w);
-                this._placeReal(w, twin ? twinRect(twin, w) : this._fit(w, geo.front, wa), false);
+                this._placeReal(w, twin ? this._twinGeometry(geo.front)[twin.indexOf(w) === 0 ? 'left' : 'right']
+                    : this._fit(w, geo.front, wa), false);
             }
             this._hide(w);
             if (actor?.visible)
@@ -953,7 +953,7 @@ export class Carousel {
         const front = this._lastFront?.get(ws);
         // Sous la fenêtre de devant, et sous ses deux jumeaux s'il y en a.
         const kids = global.window_group.get_children();
-        const actor = (this._full ? null : this._twinOf(front))?.map(w => w.get_compositor_private())
+        const actor = this._twinOf(front)?.map(w => w.get_compositor_private())
             .filter(a => a && a.get_parent() === global.window_group)
             .sort((p, q) => kids.indexOf(p) - kids.indexOf(q))[0] ??
             front?.get_compositor_private();
