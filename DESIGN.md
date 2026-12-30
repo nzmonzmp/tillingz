@@ -450,6 +450,18 @@ dynamique ».
   (ou à chaque paire de jumeaux), et non au carrousel : tourner amène la suivante dans son
   propre état, et une fenêtre qui revient devant reprend le sien. Un seul drapeau pour tout le
   carrousel mettait en plein écran toute fenêtre qui passait devant.
+  **Le bouton agrandir de la barre de titre fait de même** (demande du 2026-12-30 : « les clic
+  agrandir d'une fenêtre devrait me les passer en plein écran, actuellement ces boutons sont
+  sans effets ») : agrandir la fenêtre de devant (bouton, double-clic sur la barre de titre,
+  glisser vers le haut) la met dans ce plein écran ; restaurer (bouton, glisser) la rend au
+  cercle. Sur des jumeaux, agrandir l'un des deux bascule la paire. Avant, tillingz
+  démaximisait à la synchronisation suivante toute fenêtre de devant hors de ce plein écran
+  (le bouton semblait sans effet) et remaximisait une fenêtre restaurée par le bouton après
+  `Super+J` (elle restait en plein écran, hors du cercle). `_wantMax` retient, par fenêtre,
+  l'état de maximisation que tillingz a obtenu en la posant (`_placeReal`) ; un écart vu à
+  la synchronisation suivante vient de l'utilisateur (`_userMaximize`). Une fenêtre derrière
+  qui se maximise d'elle-même est remise à sa place, et une fenêtre qui entre déjà maximisée
+  dans le cercle (rien de retenu) est démaximisée comme avant.
 
 **Technique : vraies fenêtres pour devant, clones pour le fond**
 
@@ -755,6 +767,13 @@ dynamique ».
     un clic sur celle du haut, qui commence un déplacement dès la pression, la porte à
     1322 px de haut et ramène celle du bas à 566 px (avant : elle restait à 566 px, les deux
     à 566 px). Un vrai glisser la libère toujours.
+27. Trois fenêtres dans le cercle, agrandies par l'application (`gtk_window_maximize`, comme
+    le bouton) ou par mutter : la fenêtre de devant passe sur toute la zone de travail
+    (1920 × 1080) ; `Super+L` puis `Super+O` la retrouvent en plein écran ; restaurée, elle
+    revient à la place de devant (1470 × 874). Après `Super+J`, restaurer la rend au cercle
+    (avant : remaximisée). Agrandir l'un des jumeaux les met côte à côte sur toute la zone
+    (960 + 960), une seconde fois les rend. Une fenêtre derrière qui se maximise reste au
+    cercle. Sur un écran à zones, le bouton agrandit et restaure comme avant.
 
 ## 4. Implémentation (GNOME 46)
 

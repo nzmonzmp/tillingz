@@ -62,6 +62,10 @@ export class Carousel {
         // Fenêtres (ou jumeaux) mises en plein écran par Super+J : un état par
         // fenêtre, repris quand elle revient devant.
         this._fullSet = new Set();
+        // Fenêtre du cercle → maximisée ou non, comme tillingz l'a posée la
+        // dernière fois (_placeReal). Un écart vient de l'utilisateur (bouton
+        // agrandir, double-clic sur la barre de titre, glisser) : _userMaximize.
+        this._wantMax = new Map();
         this._twins = []; // jumeaux : [gauche, droite], un seul membre du cercle
         this._grabbing = false;
         this._syncId = 0;
@@ -118,6 +122,7 @@ export class Carousel {
         this._memEntries = null;
         this._snaps = null;
         this._unfulled = null;
+        this._wantMax = null;
         this._twins = null;
         this._settings = null;
     }
@@ -490,6 +495,10 @@ export class Carousel {
             if (!members.includes(w))
                 this._unwatch(w);
         }
+        for (const w of [...this._wantMax.keys()]) {
+            if (!members.includes(w))
+                this._wantMax.delete(w);
+        }
         for (const w of [...this._hidden]) {
             if (!members.includes(w))
                 this._show(w);
@@ -520,6 +529,7 @@ export class Carousel {
             if (Array.isArray(k) ? !this._twins.includes(k) : !k.get_compositor_private())
                 this._fullSet.delete(k);
         }
+        this._userMaximize(members, fu, pair);
         const full = this._fullSet.has(pair ?? front);
         const geo = this._geometry(index, wa, units.length);
         const i0 = units.indexOf(fu);
@@ -595,6 +605,32 @@ export class Carousel {
         this._lastFront.set(ws, front);
         this._restack();
         this._queueRecheck();
+    }
+
+    // Bouton agrandir / restaurer de la barre de titre (ou double-clic,
+    // glisser vers le haut, glisser une fenêtre maximisée) : mutter
+    // maximise ou démaximise la fenêtre sans passer par tillingz. Sur la
+    // fenêtre de devant, c'est le plein écran du carrousel (Super+J) :
+    // agrandie, elle y passe ; restaurée, elle revient au cercle. Sur des
+    // jumeaux, agrandir l'un des deux bascule la paire. Ailleurs dans le
+    // cercle (une application qui se maximise d'elle-même derrière), rien ne
+    // change : _placeReal la remet à sa place.
+    _userMaximize(members, fu, pair) {
+        for (const w of members) {
+            const want = this._wantMax.get(w);
+            const now = this._h.isMaximized(w);
+            if (want === undefined || now === want || w.is_fullscreen() || !fu.includes(w))
+                continue;
+            this._wantMax.set(w, now);
+            if (pair) {
+                if (now && !this._fullSet.delete(pair))
+                    this._fullSet.add(pair);
+            } else if (now) {
+                this._fullSet.add(w);
+            } else {
+                this._fullSet.delete(w);
+            }
+        }
     }
 
     // Réglage carousel-pointer-follows : quand la fenêtre active du
@@ -700,13 +736,17 @@ export class Carousel {
 
     _placeReal(win, rect, full) {
         const {isMaximized, isMaximizedAny, maximize, unmaximize} = this._h;
+        // L'état retenu est celui obtenu : une fenêtre que mutter refuse de
+        // maximiser ne passe pas pour restaurée par l'utilisateur.
         if (full) {
             if (!isMaximized(win))
                 maximize(win);
+            this._wantMax.set(win, isMaximized(win));
             return;
         }
         if (isMaximizedAny(win))
             unmaximize(win);
+        this._wantMax.set(win, isMaximized(win));
         const f = win.get_frame_rect();
         // Même cadre demandé depuis RECHECK_MS, et la fenêtre reste plus
         // grande : c'est sa taille minimale, retenue pour la suite.
@@ -1038,6 +1078,7 @@ export class Carousel {
                 this._memEntries.delete(win);
                 this._snaps.delete(win);
                 this._unfulled.delete(win);
+                this._wantMax.delete(win);
                 this._twins = this._twins.filter(p => !p.includes(win));
                 const clone = this._clones.get(win);
                 clone?.destroy();
@@ -1081,6 +1122,7 @@ export class Carousel {
             }
         }
         this._fullSet?.clear();
+        this._wantMax?.clear();
         this._snaps?.clear();
     }
 

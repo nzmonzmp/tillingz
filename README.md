@@ -260,7 +260,9 @@ zones : ↑ ↓ font tourner le cercle, ← → passent d'un écran à l'autre. 
 d'application n'est pris : `Ctrl + Tab` reste aux onglets. En plein écran (`Super + J`, ou
 une application en plein écran), `Super + O` / `Super + L` font aussi tourner. Le plein écran
 de `Super + J` est propre à chaque fenêtre (ou paire de jumeaux) : la suivante arrive dans son
-propre état, et une fenêtre qui revient devant reprend le sien.
+propre état, et une fenêtre qui revient devant reprend le sien. Le bouton **agrandir** de la
+barre de titre (ou un double-clic sur elle) fait comme `Super + J` : la fenêtre de devant passe
+en plein écran, et **restaurer** la rend au cercle.
 
 Cliquer une fenêtre du cercle la fait passer devant, mais rien ne l'exige : le clavier suffit.
 Une fenêtre qui reçoit le focus autrement (`Alt + Tab`, le dock) passe aussi devant, et une
