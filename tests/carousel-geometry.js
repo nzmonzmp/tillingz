@@ -9,7 +9,8 @@
 
 import System from 'system';
 
-import {carouselGeometry, ringUnits, splitGeometry, splitRatioFrom} from '../carousel-geometry.js';
+import {carouselGeometry, ringUnits, splitGeometry, splitRatioFrom, verticalGeometry}
+    from '../carousel-geometry.js';
 
 const wa = {x: 0, y: 0, width: 1920, height: 1080};
 let failed = 0;
@@ -123,6 +124,52 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
     check('jumeaux dans la place de devant : 840 + 840 × 895',
         t.left.x === 120 && t.left.width === 840 && t.right.x === 960 &&
         t.right.x + t.right.width === 1800 && t.left.y === g.front.y && t.left.height === 895, t);
+}
+
+// Carrousel vertical : écran portrait 1200 × 1920 à droite de l'écran
+// paysage, réglages par défaut (hauteur 0,5, point de fuite à +0,1).
+{
+    const pa = {x: 1920, y: 0, width: 1200, height: 1920};
+    const g = verticalGeometry(pa, 0.5, 10, 0.1);
+    const f = g.front;
+    check('vertical : devant sur toute la largeur, 1200 × 960, centrée en hauteur',
+        f.x === 1920 && f.width === 1200 && f.height === 960 && f.y === 480, f);
+    check('vertical : point de fuite à droite du milieu (2640, 960)',
+        near(g.vanish.x, 2640) && near(g.vanish.y, 960), g.vanish);
+    const below = rect(g.slots[0].rect), above = rect(g.slots[8].rect);
+    check('vertical : la suivante au-dessous, moitié visible sous devant',
+        near(below.y + below.height / 2, f.y + f.height) && below.width < 1200 * 0.6, below);
+    check('vertical : la précédente au-dessus, moitié visible au-dessus de devant',
+        near(above.y + above.height / 2, f.y) && near(above.width, below.width), above);
+    const cxs = [0, 1].map(k => g.slots[k].rect.x + g.slots[k].rect.width / 2);
+    check('vertical : les miniatures approchent le point de fuite (vers la droite)',
+        cxs[0] > 2520 && cxs[1] > cxs[0] && cxs[1] < 2640, cxs);
+    const inter = rect(g.slots[1].rect);
+    check('vertical : l\'intermédiaire du dessous, plus petite, plus bas, dépasse de la voisine',
+        inter.width < below.width && inter.y + inter.height > below.y + below.height, inter);
+    check('vertical : fenêtre générique au fond du bas, contre le bord',
+        g.more && g.more.first === 3 && g.more.count === 4 &&
+        near(g.more.rect.y + g.more.rect.height, 1920), g.more);
+    const top = rect(g.slots[6].rect);
+    check('vertical : fond du haut contre le bord haut', near(top.y, 0) && near(top.width, g.more.rect.width), top);
+    const drawn = n => verticalGeometry(pa, 0.5, n, 0.1).slots
+        .map((sl, i) => sl ? i + 1 : 0).filter(Boolean).join(',');
+    check('vertical : 2 fenêtres, la suivante au-dessous', drawn(2) === '1', drawn(2));
+    check('vertical : 3, les deux voisines', drawn(3) === '1,2', drawn(3));
+    check('vertical : 6, cinq miniatures dont le fond du bas', drawn(6) === '1,2,3,4,5', drawn(6));
+    check('vertical : 7, six miniatures sans fenêtre générique',
+        drawn(7) === '1,2,3,4,5,6' && !verticalGeometry(pa, 0.5, 7, 0.1).more, drawn(7));
+    check('vertical : 8, fenêtre générique pour 3 et 4', drawn(8) === '1,2,5,6,7', drawn(8));
+    const c = verticalGeometry(pa, 0.5, 4, 0);
+    check('vertical : décalage 0, miniatures centrées',
+        near(c.slots[0].rect.x + c.slots[0].rect.width / 2, 2520), c.slots[0].rect);
+    for (const h of [0.3, 0.9]) {
+        const e = verticalGeometry(pa, h, 9, 0.1);
+        const all = e.slots.filter(Boolean).map(sl => sl.rect).concat(e.more ? [e.more.rect] : []);
+        check(`vertical : hauteur ${h}, tout tient dans l'écran`,
+            all.every(r => r.y >= -1 && r.y + r.height <= 1921 && r.x >= 1919 &&
+                r.x + r.width <= 3121), all.map(rect));
+    }
 }
 
 if (failed) {

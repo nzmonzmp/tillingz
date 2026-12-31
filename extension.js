@@ -15,7 +15,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {Carousel} from './carousel.js';
+import {Carousels} from './carousel.js';
 
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
 const ZONE_FLOOR_PX = 100;
@@ -448,7 +448,7 @@ export default class TillingzExtension extends Extension {
                 this._removeLine(key);
         });
 
-        this._carousel = new Carousel(this, {isMaximized, isMaximizedAny, maximize, unmaximize});
+        this._carousel = new Carousels(this, {isMaximized, isMaximizedAny, maximize, unmaximize});
         this._carousel.enable();
 
         this._refreshConnectors();
@@ -598,7 +598,7 @@ export default class TillingzExtension extends Extension {
                         this._unwatchTitle(global.display.focus_window);
                     if (gridOnly.has(name) &&
                         this._carousel?.inRing(global.display.focus_window)) {
-                        inCarousel[name]?.(this._carousel);
+                        inCarousel[name]?.(this._carousel.of(global.display.focus_window));
                         return;
                     }
                     // false : action faite hors de la grille, qu'on n'affiche pas.
@@ -1844,7 +1844,7 @@ export default class TillingzExtension extends Extension {
         // L'écran du carrousel n'a pas de zones : la fenêtre entre dans le
         // cercle, devant.
         if (this._carousel?.owns(mon.index)) {
-            this._carousel.adopt(win);
+            this._carousel.adopt(win, mon.index);
             return;
         }
         const ws = this._wsOf(win);
@@ -2469,7 +2469,7 @@ export default class TillingzExtension extends Extension {
 
     _expand(win, mon, prev) {
         if (this._carousel?.owns(mon.index)) {
-            this._carousel.adopt(win);
+            this._carousel.adopt(win, mon.index);
             return;
         }
         this._track(win, mon.connector, 'full', prev);

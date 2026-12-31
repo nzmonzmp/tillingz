@@ -18,7 +18,8 @@ pas reste une fenêtre GNOME ordinaire.
 - **Mémoire des fenêtres** : une fenêtre qui s'ouvre (terminal, Firefox et sa session…)
   reprend la zone où son application était rangée, même après une reconnexion.
 - **Carrousel**, en option, sur un écran paysage : une fenêtre devant, les autres en
-  arrière-plan sur un cercle en perspective, que l'on fait tourner au clavier.
+  arrière-plan sur un cercle en perspective, que l'on fait tourner au clavier. Et, si on
+  le règle, un **carrousel vertical** sur un écran portrait.
 
 ## Compatibilité
 
@@ -274,6 +275,26 @@ fenêtre sous le pointeur. Avec le réglage `carousel-pointer-follows` (préfér
 pointeur suit la fenêtre active »), le pointeur saute au centre de la fenêtre qui passe
 devant, s'il était ailleurs sur l'écran du carrousel.
 
+**Carrousel vertical** (écran portrait) : réglage `carousel-vertical-monitor`, le connecteur
+de l'écran ; vide par défaut (l'écran garde ses zones). Il suit le même interrupteur que le
+carrousel (`Super + C`).
+```sh
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io/schemas \
+  set org.gnome.shell.extensions.tillingz carousel-vertical-monitor 'DP-1'
+```
+- **Devant** : sur toute la largeur de l'écran, centrée en hauteur, à la moitié de la hauteur
+  par défaut (`carousel-vertical-front-height`, de 0,3 à 0,9).
+- **Miniatures** : les précédentes au-dessus, les suivantes au-dessous (`Super + O` ↑,
+  `Super + L` ↓), sur trois étages de chaque côté, de plus en plus petites vers les bords ; la
+  voisine dépasse de la moitié de sa hauteur. Sept fenêtres au plus sont dessinées ; à partir
+  de 8, le fond du bas montre la fenêtre générique à trois points.
+- **Point de fuite** : un peu à droite du milieu (`carousel-vertical-vanish`, 0,1 de la largeur
+  par défaut ; 0 au milieu, négatif à gauche) : plus une miniature est petite, plus elle s'en
+  approche.
+- Mêmes raccourcis et mêmes gestes que le carrousel (plein écran `Super + J`, jumeaux
+  `Super + I`, clic, bouton agrandir). `Super + ← / →` passent d'un carrousel à l'autre : la
+  fenêtre entre, devant, dans le cercle de l'autre écran.
+
 **Jumeaux** : `Super + I`, qui coupe une zone en gauche / droite ailleurs, soude sur cet écran
 la fenêtre de devant et la suivante du cercle : côte à côte dans la place de devant, séparées
 par un séparateur vertical, elles sont un seul membre du cercle, qui continue de tourner
@@ -432,6 +453,8 @@ disponibles :
 - **Carrousel** : l'activer, choisir son écran (automatique : l'écran paysage le plus à
   gauche), la hauteur et l'agrandissement de la fenêtre de devant, et la largeur des deux
   voisines ;
+- **Carrousel vertical** : son écran (aucun par défaut), la hauteur de la fenêtre de devant et
+  le décalage du point de fuite ;
 - **Disposition** : aussi la zone active agrandie (`focus-ratio`) ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
 - **Règles de placement** : la liste JSON, vérifiée avant d'être enregistrée (sa durée,
@@ -479,7 +502,8 @@ dans un GNOME Shell sans écran, sans toucher à la session en cours, sont dans
 | Fichier | Rôle |
 |---|---|
 | `metadata.json`, `extension.js` | l'extension (module ESM, GNOME 46 à 50) |
-| `carousel.js` | le carrousel |
+| `carousel.js` | les carrousels (paysage et vertical) |
+| `carousel-geometry.js` | leur géométrie, sans GNOME (`gjs -m tests/carousel-geometry.js`) |
 | `prefs.js` | fenêtre de préférences (libadwaita) |
 | `schemas/…gschema.xml` | réglages et raccourcis |
 | `install.sh`, `uninstall.sh` | installation, raccourcis en conflit, restauration |

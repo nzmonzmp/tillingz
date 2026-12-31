@@ -224,11 +224,54 @@ export default class TillingzPreferences extends ExtensionPreferences {
         };
         page.add(carousel);
 
+        // Carrousel vertical (écran portrait)
+        const vertical = new Adw.PreferencesGroup({
+            title: 'Carrousel vertical',
+            description: 'Sur un écran portrait, avec le carrousel actif : la fenêtre de devant sur toute la largeur, au milieu, et les autres en miniatures au-dessus (les précédentes) et au-dessous (les suivantes). Mêmes raccourcis.',
+        });
+        const verticalHeight = new Adw.SpinRow({
+            title: 'Hauteur de la fenêtre de devant',
+            subtitle: 'Part de la hauteur de l\'écran ; au-dessus et au-dessous, les miniatures',
+            digits: 2,
+            adjustment: new Gtk.Adjustment({lower: 0.3, upper: 0.9, step_increment: 0.05}),
+        });
+        settings.bind('carousel-vertical-front-height', verticalHeight, 'value', Gio.SettingsBindFlags.DEFAULT);
+        vertical.add(verticalHeight);
+        const verticalVanish = new Adw.SpinRow({
+            title: 'Décalage du point de fuite',
+            subtitle: 'Vers la droite, en part de la largeur de l\'écran (0 : au milieu ; négatif : vers la gauche)',
+            digits: 2,
+            adjustment: new Gtk.Adjustment({lower: -0.5, upper: 0.5, step_increment: 0.05}),
+        });
+        settings.bind('carousel-vertical-vanish', verticalVanish, 'value', Gio.SettingsBindFlags.DEFAULT);
+        vertical.add(verticalVanish);
+        let verticalMonitor = null;
+        const fillVerticalMonitor = monitors => {
+            if (verticalMonitor)
+                vertical.remove(verticalMonitor);
+            const current = settings.get_string('carousel-vertical-monitor');
+            const values = ['', ...monitors.map(m => m.connector)];
+            if (current && !values.includes(current))
+                values.push(current);
+            verticalMonitor = new Adw.ComboRow({
+                title: 'Écran du carrousel vertical',
+                subtitle: 'Aucun : cet écran garde ses zones. Un écran absent, ou celui du carrousel, n\'a pas de carrousel vertical.',
+                model: Gtk.StringList.new(values.map(v => v === '' ? 'Aucun' : v)),
+                selected: Math.max(0, values.indexOf(current)),
+            });
+            verticalMonitor.connect('notify::selected', () =>
+                settings.set_string('carousel-vertical-monitor', values[verticalMonitor.selected] ?? ''));
+            vertical.add(verticalMonitor);
+        };
+        page.add(vertical);
+
         fillCuts([]);
         fillCarouselMonitor([]);
+        fillVerticalMonitor([]);
         listMonitors().then(monitors => {
             fillCuts(monitors);
             fillCarouselMonitor(monitors);
+            fillVerticalMonitor(monitors);
         }).catch(e => console.warn(`tillingz: écrans introuvables : ${e.message}`));
 
         // Mémoire des fenêtres

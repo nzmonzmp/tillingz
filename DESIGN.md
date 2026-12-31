@@ -382,6 +382,8 @@ dynamique ».
   écrans ont leurs zones, plutôt qu'un carrousel posé sur un écran que l'on n'a pas choisi.
   Activé par `carousel-enabled` (préférences, ou `Super+C`), coupé par défaut : un tiers qui
   installe tillingz garde les zones partout.
+  Un second carrousel, vertical, peut prendre un écran portrait (`carousel-vertical-monitor`,
+  vide par défaut) : voir « Carrousel vertical ».
 - **Fenêtre de devant** : la fenêtre active de l'écran (la plus récemment utilisée, à
   défaut). Largeur = largeur de l'écran portrait, lue à chaque fois (le plus large s'il y en
   a plusieurs, 5/8 de la zone de travail sans écran portrait), centrée.
@@ -774,6 +776,80 @@ dynamique ».
     (avant : remaximisée). Agrandir l'un des jumeaux les met côte à côte sur toute la zone
     (960 + 960), une seconde fois les rend. Une fenêtre derrière qui se maximise reste au
     cercle. Sur un écran à zones, le bouton agrandit et restaure comme avant.
+
+### Carrousel vertical (ajout du 2026-12-31)
+
+**Demande** (mot pour mot) : « sur l'écran de droite, je voudrais un carroussel vertical avec
+la fenetre principale sur toute la largeur au centre, en haut et en bas des miniature commme
+sur l'écran de gauche avec un point de fuite sur légeremlent sur le cote droit ».
+
+**Lecture retenue**
+
+- **Un second carrousel**, sur l'écran réglé par `carousel-vertical-monitor` (connecteur ;
+  vide par défaut : pas de carrousel vertical, l'écran garde ses zones). Il suit le même
+  interrupteur que l'autre (`carousel-enabled`, `Super+C`). Un connecteur absent, ou celui du
+  carrousel paysage, le coupe : ses zones reviennent. Le défaut ne change donc rien pour qui
+  ne pose pas la clé.
+- **Devant** : toute la largeur de la zone de travail, centrée en hauteur, à
+  `carousel-vertical-front-height` de la hauteur (0,5 par défaut, de 0,3 à 0,9) : 1200 × 960
+  sur un écran portrait 1200 × 1920. `carousel-front-scale` ne s'y applique pas (la largeur
+  est déjà pleine).
+- **Miniatures** : les précédentes au-dessus, les suivantes au-dessous, comme le sens de
+  `Super+O` (↑) et `Super+L` (↓). Trois étages de chaque côté : la voisine (la moitié de sa
+  hauteur dépasse de la fenêtre de devant, comme les voisines du carrousel paysage),
+  l'intermédiaire, le fond contre le bord de l'écran ; chaque étage est 0,62 fois le
+  précédent et en montre 70 % au-delà de lui. Les échelles sont calculées pour que les trois
+  étages tiennent dans la place libre : 499, 309 et 192 px de large ici (voisine au plus 0,6).
+  Ordre de remplissage : voisines (le dessous d'abord), intermédiaires, fond du bas, fond du
+  haut ; **sept fenêtres au plus** sont dessinées (devant et six miniatures). À partir de 8,
+  le fond du bas montre la **fenêtre générique** (trois points), qui tient lieu de la 3ᵉ
+  suivante et des suivantes jusqu'à celle avant le fond du haut ; un clic amène la 3ᵉ
+  suivante devant.
+- **Point de fuite** : à la hauteur du milieu de la fenêtre de devant, décalé vers la droite
+  de `carousel-vertical-vanish` de la largeur (0,1 par défaut, de -0,5 à 0,5). En
+  perspective, le centre d'une miniature d'échelle s est en x = fuite + (milieu - fuite) × s :
+  plus elle est petite, plus elle approche le point de fuite (+70, +88 et +101 px ici).
+  **Écart avec une perspective stricte** : le point de fuite est derrière la fenêtre de
+  devant ; les miniatures y convergeraient aussi en hauteur et disparaîtraient derrière elle.
+  Elles ne suivent donc la perspective qu'en largeur et en position horizontale, et
+  s'étagent vers les bords en hauteur.
+- **Le reste est le carrousel** : même code (`Carousel`, `vertical` vrai), mêmes raccourcis
+  et mêmes comportements (rotation, `Super+J` propre à chaque fenêtre, jumeaux `Super+I`
+  côte à côte dans la place de devant, bouton agrandir, images fixes des fenêtres en plein
+  écran, pointeur qui suit, mémoire des fenêtres). La place de devant est centrée : `_fit`
+  centre une fenêtre trop grande sur la place (ce qui, pour le carrousel paysage dont la
+  place est en bas, la pose toujours en bas). Une seule place de séparateur des jumeaux
+  (`carousel-split-ratio`) pour les deux carrousels.
+- **D'un carrousel à l'autre** : `Super+←` / `Super+M` (ou `Super+→`) envoient la fenêtre de
+  devant vers l'écran voisin ; si c'est l'écran de l'autre carrousel, elle y entre, devant.
+  Sortie par un raccourci de GNOME (`move_to_monitor`), elle entre dans l'autre cercle sans
+  passer par une zone (`_releaseLeavers` la laisse à l'autre carrousel). La règle de
+  placement `carousel` vise le carrousel paysage ; `CONNECTEUR/zone` sur l'écran du
+  carrousel vertical y fait entrer la fenêtre (comme pour l'autre).
+- **Technique** : `Carousels` (dans `carousel.js`) tient les deux `Carousel` et donne à
+  l'extension la même interface qu'un seul : chaque appel va au carrousel de l'écran de la
+  fenêtre (`of`, `at`). Chacun a son conteneur de clones, son ordre et ses jumeaux. La
+  géométrie est `verticalGeometry()` de `carousel-geometry.js`, testée sans GNOME.
+
+**Critère d'acceptation** (vérifié dans le Shell 46 sans écran, écrans virtuels 1920 × 1080
+et 1200 × 1920, `carousel-vertical-monitor` sur l'écran portrait, neuf fenêtres GTK)
+
+28. Les neuf fenêtres ouvertes sur l'écran portrait : devant sur toute la zone de travail en
+    largeur (1134 × 944, dock de 66 px compris), centrée en hauteur ; trois miniatures
+    au-dessus, deux au-dessous et la fenêtre générique au fond du bas, décalées vers la
+    droite. `Super+L` amène celle du dessous, `Super+O` celle du dessus, `Super+K` comme
+    `Super+O` ; `Super+J` met la fenêtre de devant sur toute la zone, `Super+L` puis
+    `Super+O` la retrouvent ainsi, `Super+J` la rend au cercle. `Super+I` met côte à côte la
+    fenêtre de devant et la suivante (567 + 567 × 944). Envoyée vers l'écran paysage, la
+    fenêtre de devant y entre dans le carrousel horizontal (1200 × 756, en bas) ; renvoyée,
+    elle revient devant le cercle vertical ; `move_to_monitor` aussi. Réglage vidé : plus de
+    fenêtre cachée sur l'écran portrait ; `carousel-monitor` sur l'écran portrait : le
+    carrousel paysage le prend, le vertical se coupe ; `carousel-enabled` faux : les deux
+    se coupent. Désactiver l'extension ne laisse ni conteneur ni fenêtre cachée ; la
+    fenêtre des préférences s'ouvre. Journal sans erreur. `gjs -m tests/carousel-geometry.js`
+    passe (géométrie verticale comprise). Non vérifiés dans ce Shell, qui garde ces
+    raccourcis pour GNOME : `Super+←`, `Super+M` et `Super+C` (appelés directement, ils
+    font ce qui est dit).
 
 ## 4. Implémentation (GNOME 46)
 

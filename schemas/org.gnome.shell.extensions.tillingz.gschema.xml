@@ -195,6 +195,23 @@
       <summary>Largeur des deux voisines de la fenêtre de devant, en part de la largeur de l'écran</summary>
       <description>Au moins un tiers. Les voisines sont placées sur le cercle de sorte que la moitié de leur hauteur se voie au-dessus de la fenêtre de devant.</description>
     </key>
+    <key name="carousel-vertical-monitor" type="s">
+      <default>''</default>
+      <summary>Connecteur de l'écran du carrousel vertical</summary>
+      <description>Vide (défaut) : pas de carrousel vertical. Sinon, avec le carrousel actif (carousel-enabled), cet écran (un écran portrait, en principe) a un carrousel vertical : la fenêtre de devant sur toute la largeur, au milieu, les précédentes en miniatures au-dessus, les suivantes au-dessous. Un connecteur absent, ou celui du carrousel paysage, laisse les zones.</description>
+    </key>
+    <key name="carousel-vertical-front-height" type="d">
+      <range min="0.3" max="0.9"/>
+      <default>0.5</default>
+      <summary>Hauteur de la fenêtre de devant du carrousel vertical, en part de la zone de travail</summary>
+      <description>Centrée en hauteur. Au-dessus et au-dessous, trois étages de miniatures, de plus en plus petites vers les bords.</description>
+    </key>
+    <key name="carousel-vertical-vanish" type="d">
+      <range min="-0.5" max="0.5"/>
+      <default>0.1</default>
+      <summary>Décalage du point de fuite du carrousel vertical, en part de la largeur de l'écran</summary>
+      <description>0 : au milieu. Positif : vers la droite. Plus une miniature est petite, plus son centre approche le point de fuite.</description>
+    </key>
 
     <!-- Interne -->
     <key name="edge-tiling-disabled" type="b">

@@ -173,3 +173,87 @@ export function ringUnits(members, twins = []) {
     }
     return units;
 }
+
+// Carrousel vertical (écran portrait) : la fenêtre de devant sur toute la
+// largeur, centrée en hauteur ; au-dessus et au-dessous, des miniatures
+// comme celles du carrousel horizontal, de plus en plus petites vers les
+// bords, qui fuient vers un point légèrement à droite du milieu.
+// - wa : zone de travail de l'écran ;
+// - heightRatio : hauteur de la fenêtre de devant, en part de la zone de
+//   travail (de 0,3 à 0,9) ;
+// - n : nombre de fenêtres ;
+// - vanishShift : décalage du point de fuite vers la droite, en part de la
+//   largeur de l'écran (de -0,5 à 0,5 ; 0 : au milieu).
+// Trois étages de chaque côté : voisine (la moitié de sa hauteur dépasse de
+// la fenêtre de devant), intermédiaire, fond (contre le bord de l'écran).
+// Chaque étage dépasse du précédent de VERT_VISIBLE de sa hauteur. Les
+// suivantes sont au-dessous (Super+L, ↓), les précédentes au-dessus
+// (Super+O, ↑). En perspective, le centre d'une miniature d'échelle s est
+// en x = fuite + (milieu - fuite) × s : plus elle est petite, plus elle
+// approche le point de fuite.
+// Renvoie {front, vanish, slots, more}, comme carouselGeometry : slots[k - 1]
+// pour la k-ième suivante ; more, à partir de 8 fenêtres, la fenêtre
+// générique à la place du fond du bas, qui tient lieu des fenêtres k = 3 à
+// n - 4 : {rect, scale, first: 3, count}.
+const VERT_RATIO = 0.62; // échelle d'un étage par rapport au précédent
+const VERT_VISIBLE = 0.7; // part de sa hauteur qu'un étage montre au-delà du précédent
+const VERT_MAX_SCALE = 0.6; // échelle maximale des voisines
+export function verticalGeometry(wa, heightRatio, n, vanishShift = 0) {
+    const fw = wa.width;
+    const fh = Math.round(clamp(heightRatio, 0.3, 0.9) * wa.height);
+    const front = {x: wa.x, y: wa.y + Math.round((wa.height - fh) / 2), width: fw, height: fh};
+    const vanish = {
+        x: wa.x + wa.width * (0.5 + clamp(vanishShift, -0.5, 0.5)),
+        y: front.y + fh / 2,
+    };
+    // Place d'un côté : la moitié de la voisine, puis les deux étages
+    // suivants, VERT_VISIBLE de leur hauteur chacun.
+    const room = Math.min(front.y - wa.y, wa.y + wa.height - front.y - fh);
+    const r2 = VERT_RATIO, r3 = VERT_RATIO * VERT_RATIO;
+    const s1 = Math.min(VERT_MAX_SCALE,
+        room / (fh * (0.5 + VERT_VISIBLE * (r2 + r3))));
+    const scales = [s1, s1 * r2, s1 * r3];
+    // Bord extérieur de chaque étage, compté depuis le bord de devant.
+    const edges = [];
+    let reach = fh * s1 / 2;
+    edges.push(reach);
+    for (const s of scales.slice(1)) {
+        reach += VERT_VISIBLE * fh * s;
+        edges.push(reach);
+    }
+    const midX = wa.x + wa.width / 2;
+    const place = (k, side, tier) => {
+        const s = scales[tier];
+        const w = fw * s, h = fh * s;
+        const cx = vanish.x + (midX - vanish.x) * s;
+        const outer = side > 0 ? front.y + fh + edges[tier] : front.y - edges[tier];
+        const y = side > 0 ? outer - h : outer;
+        return {k, side, phi: tier, scale: s, rect: {x: cx - w / 2, y, width: w, height: h}};
+    };
+
+    const m = Math.max(0, n - 1);
+    const slots = new Array(m).fill(null);
+    const set = (k, slot) => {
+        slots[k - 1] = slot;
+    };
+    // Ordre de remplissage : voisines, intermédiaires, fonds ; le dessous
+    // d'abord (les suivantes).
+    if (m >= 1)
+        set(1, place(1, 1, 0));
+    if (m >= 2)
+        set(m, place(m, -1, 0));
+    if (m >= 3)
+        set(2, place(2, 1, 1));
+    if (m >= 4)
+        set(m - 1, place(m - 1, -1, 1));
+    let more = null;
+    if (m >= 6)
+        set(m - 2, place(m - 2, -1, 2));
+    if (m === 5 || m === 6) {
+        set(3, place(3, 1, 2));
+    } else if (m > 6) {
+        const c = place(3, 1, 2);
+        more = {rect: c.rect, scale: c.scale, first: 3, count: m - 5};
+    }
+    return {front, vanish, slots, more};
+}

@@ -3,8 +3,10 @@
 
 // Carrousel : sur un écran paysage, une fenêtre au premier plan et les
 // autres en arrière-plan, plus petites, sur un cercle vu en perspective qui
-// fuit vers un point placé au milieu du bord haut de l'écran.
-// Voir DESIGN.md, « Carrousel ».
+// fuit vers un point placé au milieu du bord haut de l'écran. Variante
+// verticale, pour un écran portrait : la fenêtre de devant sur toute la
+// largeur, au milieu, et les miniatures au-dessus et au-dessous.
+// Voir DESIGN.md, « Carrousel » et « Carrousel vertical ».
 //
 // Les fenêtres de fond sont de vraies fenêtres, posées exactement derrière
 // celle de devant (même cadre) et cachées ; on en montre des
@@ -17,7 +19,8 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
-import {carouselGeometry, ringUnits, splitGeometry, splitRatioFrom} from './carousel-geometry.js';
+import {carouselGeometry, ringUnits, splitGeometry, splitRatioFrom, verticalGeometry}
+    from './carousel-geometry.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -34,12 +37,17 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const sameRect = (p, q) => Math.abs(p.x - q.x) <= 1 && Math.abs(p.y - q.y) <= 1 &&
     Math.abs(p.width - q.width) <= 1 && Math.abs(p.height - q.height) <= 1;
 
-export class Carousel {
+class Carousel {
     // ext : l'extension (réglages, écrans, table de suivi des zones).
     // helpers : {isMaximized, isMaximizedAny, maximize, unmaximize}.
-    constructor(ext, helpers) {
+    // vertical : faux, le carrousel de l'écran paysage (carousel-monitor) ;
+    // vrai, celui de l'écran portrait (carousel-vertical-monitor).
+    // other : l'autre carrousel, dont l'écran n'est jamais pris.
+    constructor(ext, helpers, vertical = false, other = null) {
         this._ext = ext;
         this._h = helpers;
+        this.vertical = vertical;
+        this._other = other;
     }
 
     enable() {
@@ -97,7 +105,9 @@ export class Carousel {
             queue();
         });
         for (const key of ['carousel-enabled', 'carousel-monitor', 'carousel-front-height',
-            'carousel-front-scale', 'carousel-neighbor-width', 'carousel-split-ratio', 'gap'])
+            'carousel-front-scale', 'carousel-neighbor-width', 'carousel-split-ratio', 'gap',
+            'carousel-vertical-monitor', 'carousel-vertical-front-height',
+            'carousel-vertical-vanish'])
             on(this._settings, `changed::${key}`, queue);
         this.queueSync();
     }
@@ -138,6 +148,13 @@ export class Carousel {
     monitorIndex() {
         if (!this.enabled)
             return -1;
+        // Carrousel vertical : seulement sur l'écran réglé, et jamais sur
+        // celui du carrousel paysage.
+        if (this.vertical) {
+            const wanted = this._settings.get_string('carousel-vertical-monitor');
+            const index = wanted ? this._ext._indexOf(wanted) : -1;
+            return index >= 0 && index !== this._other?.monitorIndex() ? index : -1;
+        }
         const wanted = this._settings.get_string('carousel-monitor');
         if (wanted)
             return this._ext._indexOf(wanted);
@@ -197,7 +214,8 @@ export class Carousel {
     }
 
     // Cadre réel d'une fenêtre pour la place de devant : la place, agrandie
-    // à sa taille minimale (centrée, posée en bas, dans la zone de travail).
+    // à sa taille minimale (centrée sur la place, dans la zone de travail :
+    // posée en bas pour le carrousel paysage, dont la place est en bas).
     // Une taille minimale plus grande que la zone de travail ne peut pas y
     // tenir : la fenêtre part alors du bord haut (ou gauche) et dépasse le
     // moins possible. Elle n'est pas maximisée : mutter la dirait alors ni
@@ -209,7 +227,8 @@ export class Carousel {
         return {
             x: width > wa.width ? wa.x : Math.round(clamp(rect.x + (rect.width - width) / 2,
                 wa.x, wa.x + wa.width - width)),
-            y: height > wa.height ? wa.y : wa.y + wa.height - height,
+            y: height > wa.height ? wa.y : Math.round(clamp(rect.y + (rect.height - height) / 2,
+                wa.y, wa.y + wa.height - height)),
             width,
             height,
         };
@@ -229,6 +248,11 @@ export class Carousel {
 
     // Géométrie du cercle de n fenêtres, selon les réglages.
     _geometry(index, wa, n) {
+        if (this.vertical) {
+            return verticalGeometry(wa,
+                this._settings.get_double('carousel-vertical-front-height'), n,
+                this._settings.get_double('carousel-vertical-vanish'));
+        }
         return carouselGeometry(wa, this._frontWidth(index, wa),
             this._settings.get_double('carousel-front-height'),
             this._settings.get_double('carousel-neighbor-width'), n,
@@ -722,7 +746,9 @@ export class Carousel {
                 global.workspace_manager.get_active_workspace())
                 continue; // encore là (fenêtre en attente, plein écran…)
             this._seen.delete(w);
+            // Vers l'écran de l'autre carrousel : celui-ci la prend lui-même.
             if (now < 0 || now === index || this._dragged.has(w) || ext._tracked?.has(w) ||
+                this._other?.owns(now) ||
                 w.is_fullscreen() || this._h.isMaximizedAny(w) || !ext._isManageable(w))
                 continue;
             const m = ext._monitor(now);
@@ -1137,5 +1163,91 @@ export class Carousel {
         } catch (e) {
             console.warn(`tillingz: carrousel, image de « ${win.get_title()} » : ${e.message}`);
         }
+    }
+}
+
+// Les carrousels de l'extension : celui de l'écran paysage (carousel-monitor)
+// et, si carousel-vertical-monitor est réglé, le carrousel vertical d'un
+// écran portrait. Même interface qu'un carrousel seul : chaque appel va au
+// carrousel de la fenêtre ou de l'écran concerné.
+export class Carousels {
+    constructor(ext, helpers) {
+        this.main = new Carousel(ext, helpers);
+        this.vertical = new Carousel(ext, helpers, true, this.main);
+        this.main._other = this.vertical;
+        this._all = [this.main, this.vertical];
+    }
+
+    enable() {
+        this._all.forEach(c => c.enable());
+    }
+
+    disable() {
+        this._all.forEach(c => c.disable());
+    }
+
+    // Carrousel de l'écran `index`, ou null.
+    at(index) {
+        return this._all.find(c => c.owns(index)) ?? null;
+    }
+
+    // Carrousel de la fenêtre (de son écran), ou null.
+    of(win) {
+        return win ? this.at(win.get_monitor()) : null;
+    }
+
+    // Carrousel de la fenêtre active, sinon de l'écran courant.
+    _current() {
+        return this.of(global.display.focus_window) ??
+            this.at(global.display.get_current_monitor());
+    }
+
+    // Écran du carrousel paysage (cible « carousel » des règles de placement).
+    monitorIndex() {
+        return this.main.monitorIndex();
+    }
+
+    owns(index) {
+        return !!this.at(index);
+    }
+
+    isMember(win) {
+        return !!this.of(win)?.isMember(win);
+    }
+
+    inRing(win) {
+        return !!this.of(win)?.inRing(win);
+    }
+
+    rotate(step) {
+        this._current()?.rotate(step);
+    }
+
+    toggleFull() {
+        this._current()?.toggleFull();
+    }
+
+    // Fenêtre envoyée sur l'écran `index` (par défaut celui du carrousel
+    // paysage) : elle entre dans son cercle, devant.
+    adopt(win, index = this.main.monitorIndex()) {
+        this.at(index)?.adopt(win);
+    }
+
+    queueSync() {
+        this._all.forEach(c => c.queueSync());
+    }
+
+    _carrySlot(win) {
+        this.of(win)?._carrySlot(win);
+    }
+
+    takeSlot(win) {
+        // Chacun rend (et oublie) la sienne.
+        return this._all.map(c => c.takeSlot(win)).find(s => s !== undefined);
+    }
+
+    // Places des fenêtres des carrousels dans la mémoire des fenêtres.
+    get _memEntries() {
+        return this._all.flatMap(c => [...c._memEntries ?? []]);
     }
 }
