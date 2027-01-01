@@ -96,6 +96,12 @@ const ANIM_FRAME_MS = 16;
 const LINE_PX = 20;
 // Attente maximale (ms) de la première image d'une fenêtre qui s'ouvre.
 const FIRST_FRAME_MAX_MS = 1500;
+// Fenêtre ouverte par un raccourci de lancement (gsd-media-keys : Super+E,
+// Ctrl+Alt+T, calculatrice, raccourcis personnels) : la première fenêtre
+// qui s'ouvre dans ce délai (µs) après le raccourci, sans le focus, le
+// reçoit (_focusLaunched).
+const LAUNCH_FOCUS_US = 10e6;
+const LAUNCH_FOCUS_TRIES_MS = [150, 600];
 const LINE_HOLD_MS = 400;
 const LINE_FADE_MS = 300;
 // Couleur des lignes : le violet d'accent de GNOME (#9141ac).
@@ -198,6 +204,12 @@ export default class TillingzExtension extends Extension {
             (_d, win, op) => this._onGrabEnd(win, op));
         this._connect(global.display, 'window-created',
             (_d, win) => this._onWindowCreated(win));
+        // Raccourcis de GNOME passés par le Shell (gsd-media-keys, raccourcis
+        // personnels) : ils lancent souvent une application.
+        this._launchAt = 0;
+        this._launchTimers = new Set();
+        this._connect(global.display, 'accelerator-activated',
+            () => (this._launchAt = GLib.get_monotonic_time()));
         // Une disposition par espace de travail : elles suivent les espaces
         // créés, supprimés ou réordonnés.
         this._wsList = this._workspaces();
@@ -264,6 +276,9 @@ export default class TillingzExtension extends Extension {
         for (const win of [...this._titleWatch.keys()])
             this._unwatchTitle(win);
         this._titleWatch = null;
+        for (const id of this._launchTimers)
+            GLib.source_remove(id);
+        this._launchTimers = null;
 
         for (const win of [...this._tracked.keys()])
             this._untrack(win);
@@ -2030,7 +2045,41 @@ export default class TillingzExtension extends Extension {
             this._restore(win);
     }
 
+    // Une application lancée par un raccourci de GNOME (Super+E, Ctrl+Alt+T…)
+    // l'est par gsd-media-keys, sans jeton d'activation : sous Wayland, mutter
+    // refuse alors le focus à sa fenêtre si l'utilisateur vient de taper dans
+    // une autre (prévention du vol de focus), et la fenêtre « demande
+    // l'attention ». Dans un carrousel, elle restait même cachée derrière la
+    // fenêtre de devant. La première fenêtre qui s'ouvre dans les
+    // LAUNCH_FOCUS_US après un tel raccourci, sans le focus, le reçoit, une
+    // fois rangée et montrée. Une fenêtre qui s'ouvre seule, sans raccourci, ne le vole
+    // pas.
+    _focusLaunched(win) {
+        if (!this._launchAt || GLib.get_monotonic_time() - this._launchAt > LAUNCH_FOCUS_US)
+            return;
+        if (win.get_window_type() !== Meta.WindowType.NORMAL || win.get_transient_for() ||
+            win.is_skip_taskbar())
+            return;
+        this._launchAt = 0;
+        // Mutter décide du focus en montrant la fenêtre, parfois après sa
+        // mise en place : deux essais, tant que l'utilisateur n'a pas donné
+        // le focus à une autre fenêtre entre-temps.
+        const before = global.display.focus_window === win ? null : global.display.focus_window;
+        for (const ms of LAUNCH_FOCUS_TRIES_MS) {
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                this._launchTimers?.delete(id);
+                const focus = global.display.focus_window;
+                if (this._tracked && win.get_compositor_private() && !win.has_focus() &&
+                    (!focus || focus === before))
+                    win.activate(global.get_current_time());
+                return GLib.SOURCE_REMOVE;
+            });
+            this._launchTimers.add(id);
+        }
+    }
+
     _restore(win) {
+        this._focusLaunched(win);
         // Fenêtre qui s'ouvre sur l'écran du carrousel : il la prend.
         this._carousel?.queueSync();
         if (!this._tracked)

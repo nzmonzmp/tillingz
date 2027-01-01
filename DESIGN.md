@@ -1121,6 +1121,47 @@ de suite avec le même dossier d'état)
     (Firefox, Terminator, Signal, Nautilus lancés par gnome-session), la fenêtre des
     préférences.
 
+### Focus d'une fenêtre lancée par un raccourci de GNOME (ajout du 2027-01-01)
+
+**Demande** (mot pour mot, à propos de Nav + @, qui envoie `Super+E`, lié par nzmonzmp à
+`media-keys home`) : « çafonctionne mais ca ne le met pas en focus ».
+
+- **Cause** (relevée le 2027-01-01) : les raccourcis de `org.gnome.settings-daemon.plugins.media-keys`
+  (dossier personnel, terminal, calculatrice, raccourcis personnels) sont saisis par le Shell
+  puis exécutés par `gsd-media-keys`, qui tourne avec `DISPLAY=:0` et lance l'application sans
+  jeton d'activation Wayland valable. Nautilus tourne déjà (service D-Bus ouvert par DING, les
+  icônes du bureau) : la nouvelle fenêtre vient d'un processus qui n'a reçu aucun jeton, et la
+  prévention du vol de focus de mutter peut la laisser sans focus. tillingz n'en est pas la
+  cause (la mémoire des fenêtres, qui envoie Nautilus dans le carrousel, l'y active), mais il
+  l'aggravait : dans un carrousel, une fenêtre sans focus entre dans le cercle derrière la
+  fenêtre de devant, cachée. Non reproduit tel quel dans le Shell sans écran, où mutter donne
+  le focus à ces fenêtres (ni gsd ni Xwayland) : le refus y est imité.
+- **Correction** : le Shell émet `accelerator-activated` pour chacun de ces raccourcis.
+  tillingz note l'instant ; la première fenêtre normale qui s'ouvre dans les 10 s
+  (`LAUNCH_FOCUS_US`) est, une fois rangée (`_restore`), activée si elle n'a pas le focus, à
+  150 et 600 ms (mutter décide du focus en montrant la fenêtre, parfois après sa mise en
+  place), tant que l'utilisateur n'a pas donné le focus ailleurs. Dans un carrousel, elle
+  passe donc devant. Une fenêtre qui s'ouvre sans raccourci n'est jamais activée par là. Un
+  raccourci qui ne lance rien (volume, ou application déjà ouverte qui montre sa fenêtre)
+  laisse la première fenêtre ouverte dans les 10 s prendre le focus : risque accepté, la
+  fenêtre d'après le raccourci étant presque toujours celle qu'on attend.
+- **Autre voie, non retenue** : un raccourci de tillingz qui lancerait Nautilus par
+  `Shell.AppSystem` (`app.launch`, avec un vrai jeton) donnerait le focus sans deviner. Mais il
+  faudrait un raccourci par application, en double de ceux de GNOME ; la correction ci-dessus
+  vaut pour tous, raccourcis personnels compris.
+
+**Critère d'acceptation** (vérifié le 2027-01-01 dans le Shell 46 sans écran, carrousel vertical
+sur l'écran portrait, raccourcis saisis par `grab_accelerator` comme le fait gsd-media-keys, qui
+lancent `nautilus --new-window`, un terminal et `gnome-calculator`)
+
+39. Le refus de focus de mutter imité (le focus rendu à F2 dès que la nouvelle fenêtre le
+    reçoit) : la Calculatrice lancée sans raccourci reste sans focus, cachée derrière F2 dans le
+    cercle ; lancées par `Super+E`, `Ctrl+Alt+T` et un raccourci de la calculatrice, la fenêtre
+    de Nautilus, le terminal et la Calculatrice passent devant, avec le focus. Sans refus
+    imité, rien ne change (elles avaient déjà le focus). Journal sans erreur ; les trois tests
+    gjs passent (rien de nouveau à y tester : tout est dans GNOME). Non vérifié : le vrai
+    `Super+E` de poseidon par gsd-media-keys.
+
 ### Carrousel vertical (ajout du 2026-12-31)
 
 **Demande** (mot pour mot) : « sur l'écran de droite, je voudrais un carroussel vertical avec

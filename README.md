@@ -223,6 +223,15 @@ sens. Sur l'écran d'un carrousel, le focus va à sa fenêtre de devant ; sur un
 la dernière fenêtre active de l'écran. Aucune fenêtre ne bouge, et un écran sans fenêtre est
 sauté.
 
+**Fenêtre lancée par un raccourci de GNOME** : une application lancée par un raccourci des
+réglages du clavier de GNOME (dossier personnel `Super + E`, terminal `Ctrl + Alt + T`,
+calculatrice, raccourcis personnels) l'est par `gsd-media-keys`, souvent sans jeton
+d'activation : sous Wayland, GNOME peut alors lui refuser le focus (« … est prêt »), et dans un
+carrousel elle restait cachée derrière la fenêtre de devant. La première fenêtre qui s'ouvre
+dans les 10 s après un tel raccourci reçoit le focus, une fois rangée, sauf si vous l'avez
+donné ailleurs entre-temps. Une fenêtre qui s'ouvre d'elle-même, sans raccourci, ne prend pas
+le focus.
+
 ### Carrousel
 
 Un mode pour un écran, qui y remplace les zones ; les autres écrans gardent les leurs. Il
