@@ -590,6 +590,14 @@ dynamique ».
   groupes de la place de devant suivent la même règle sur leur place (`_shownTree`, zone de
   `g.focus`) ; un geste sur leur séparateur (`_learnSplit`) passe par `_splitFocusGesture` ; la
   fenêtre de devant seule n'est pas touchée.
+- **Bandeaux du carrousel vertical** (demande de nzmonzmp du 2027-01-02 : « sur l'écran de
+  droite, que des fenêtres en bandeau possible ») : gardés dans `Carousel._setGroup`, par où
+  passe tout arbre de groupe (coupure, arrivée d'un autre écran, restauration, retrait
+  d'une fenêtre), qui le remplace par `bandTree` s'il a une colonne ; et `cut` y prend toujours
+  le sens `h`. `Super+I` donne une rangée, et non rien : le geste garde son sens (« une
+  fenêtre de plus dans le groupe »), seule la forme change. Pile de rangées égales dans
+  l'ordre de lecture plutôt qu'un pivot de l'arbre, qui laisserait des colonnes dans une
+  grille.
 - **Robustesse du carrousel** : `_safeSync` entoure chaque `_sync` (file d'attente,
   `toggleFull`) ; une erreur est journalisée et tout est rendu (`_teardown`, sinon les
   acteurs cachés remontrés un à un), pour qu'aucune fenêtre ne reste cachée. La
@@ -1180,6 +1188,11 @@ lancent `nautilus --new-window`, un terminal et `gnome-calculator`)
     partagent 40 % ; grille 2 × 2, 60 % de la largeur et 70 % de la hauteur ; un sens à 0 garde
     ses coupures ; une taille minimale de voisine passe avant. Non vérifié : le Shell, les
     groupes des carrousels, les gestes de séparateur qui règlent les parts.
+41. Bandeaux du carrousel vertical (vérifié le 2027-01-02 par `gjs -m tests/zone-tree.js`
+    seul, sans Shell) : des rangées restent telles quelles ; des jumeaux deviennent deux
+    rangées, la gauche en haut ; une grille 2 × 2 devient quatre bandeaux égaux de toute la
+    largeur, dans l'ordre de lecture ; la fenêtre active de quatre bandeaux a 70 % de la
+    hauteur. Non vérifié : `Super+I` dans le Shell, un groupe envoyé depuis l'écran de gauche.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

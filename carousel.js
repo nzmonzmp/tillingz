@@ -20,7 +20,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
-import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree, focusTree,
+import {ancestorSplit, bandTree, cloneTree, collapseSplit, dragSeparators, fitTree, focusTree,
     equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, validTree, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
@@ -354,6 +354,14 @@ class Carousel {
     // path}]), rangées dans l'ordre des zones. Le tableau reste le même
     // (c'est la clé de son plein écran, _fullSet).
     _setGroup(g, tree, cells) {
+        // Carrousel vertical : des bandeaux seulement, jamais côte à côte
+        // (demande de nzmonzmp du 2027-01-02). Un groupe arrivé d'ailleurs
+        // ou restauré y devient une pile de rangées, dans l'ordre de lecture.
+        if (this.vertical) {
+            const bands = bandTree(tree);
+            tree = bands.tree;
+            cells = cells.map(c => ({win: c.win, path: bands.remap.get(c.path) ?? c.path}));
+        }
         const order = leafOrder(tree);
         cells.sort((p, q) => order.indexOf(p.path) - order.indexOf(q.path));
         g.splice(0, g.length, ...cells.map(c => c.win));
@@ -413,6 +421,9 @@ class Carousel {
         this._unpin();
         if (!c || c.front.is_fullscreen())
             return;
+        // Carrousel vertical : Super+I coupe aussi en haut / bas (bandeaux).
+        if (this.vertical)
+            orient = 'h';
         const {members, front} = c;
         const units = this._units(members);
         const i = units.findIndex(u => u.includes(front));

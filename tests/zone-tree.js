@@ -8,8 +8,8 @@
 
 import System from 'system';
 
-import {ancestorSplit, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusShare, focusShareOf,
-    focusTree, groupRects, leafOrder, isPortrait, pathCounts, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
+import {ancestorSplit, bandTree, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusShare, focusShareOf,
+    focusTree, groupRects, leafOrder, isPortrait, onlyBands, pathCounts, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -251,6 +251,35 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
     const tm = focusTree(two, 'a', sh);
     fitTree(tm, '', land, new Map([['a', {width: 100, height: 100}], ['b', {width: 1000, height: 100}]]));
     check('taille minimale de la voisine : elle passe avant', leaf(tm, 'b').width >= 1000, leaf(tm, 'b'));
+}
+
+// Bandeaux du carrousel vertical : jamais côte à côte.
+{
+    const port = {x: 0, y: 0, width: 1200, height: 1920};
+    const rows = cut(cut({}, '', 'h'), 'b', 'h');
+    check('rangées : déjà des bandeaux', onlyBands(rows) && onlyBands({}), rows);
+    const same1 = bandTree(rows);
+    check('rangées : arbre et chemins gardés', same1.tree === rows && same1.remap.get('ba') === 'ba', null);
+
+    const twins = cut({}, '', 'v');
+    check('jumeaux : pas des bandeaux', !onlyBands(twins), twins);
+    const b2 = bandTree(twins);
+    check('jumeaux : deux rangées, gauche en haut', onlyBands(b2.tree) && b2.remap.get('a') === 'a' &&
+        b2.remap.get('b') === 'b', b2);
+
+    const grid = cut(cut(cut({}, '', 'v'), 'a', 'h'), 'b', 'h');
+    const b4 = bandTree(grid);
+    const leaves = treeLeaves(b4.tree, port);
+    check('grille 2 × 2 : quatre bandeaux sur toute la largeur',
+        onlyBands(b4.tree) && leaves.length === 4 && leaves.every(l => l.raw.width === 1200), leaves);
+    const order = ['aa', 'ab', 'ba', 'bb'].map(p => treeLeaves(b4.tree, port).find(l => l.path === b4.remap.get(p)).raw.y);
+    check('grille 2 × 2 : dans l\'ordre de lecture, de haut en bas', order.every((y, k) => k === 0 || y > order[k - 1]), order);
+    check('grille 2 × 2 : rangées égales', leaves.every(l => Math.abs(l.raw.height - 480) <= 2), leaves.map(l => l.raw.height));
+
+    // Bandeaux et zone active à 70 % de la hauteur.
+    const f = focusTree(b4.tree, b4.remap.get('ba'), {v: 0.6, h: 0.7});
+    const act = treeLeaves(f, port).find(l => l.path === b4.remap.get('ba')).raw;
+    check('quatre bandeaux : la fenêtre active a 70 % de la hauteur', Math.abs(act.height - 1344) <= 2, act);
 }
 
 if (failed) {

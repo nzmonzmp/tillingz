@@ -460,3 +460,23 @@ export function focusTree(tree, path, shares) {
     }
     return t;
 }
+
+// Vrai si l'arbre n'a que des séparateurs horizontaux : des bandeaux, sur
+// toute la largeur, l'un au-dessus de l'autre.
+export function onlyBands(n) {
+    return isLeaf(n) || (n.split === 'h' && onlyBands(n.a) && onlyBands(n.b));
+}
+
+// Bandeaux (carrousel vertical) : l'arbre `tree` devient une pile de rangées
+// égales, une par zone, dans l'ordre de lecture (leafOrder). Renvoie
+// {tree, remap} : le nouvel arbre et, pour chaque ancien chemin de zone, son
+// nouveau chemin. Un arbre déjà en bandeaux est rendu tel quel.
+export function bandTree(tree) {
+    const order = leafOrder(tree);
+    if (onlyBands(tree))
+        return {tree, remap: new Map(order.map(p => [p, p]))};
+    const build = n => n === 1 ? {} : {split: 'h', ratio: round3(1 / n), a: {}, b: build(n - 1)};
+    const remap = new Map(order.map((p, k) =>
+        [p, 'b'.repeat(k) + (k === order.length - 1 ? '' : 'a')]));
+    return {tree: build(order.length), remap};
+}

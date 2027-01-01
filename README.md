@@ -334,8 +334,13 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.gi
 - **Point de fuite** : un peu à droite du milieu (`carousel-vertical-vanish`, 0,1 de la largeur
   par défaut ; 0 au milieu, négatif à gauche) : plus une miniature est petite, plus elle s'en
   approche.
+- **Bandeaux seulement** : dans la place de devant, les fenêtres d'un groupe sont des rangées
+  sur toute la largeur, l'une au-dessus de l'autre, jamais côte à côte. `Super + I` y coupe en
+  haut / bas, comme `Super + U` ; un groupe qui arrive de l'autre écran ou de la session
+  d'avant avec des colonnes y devient une pile de rangées égales, dans l'ordre de lecture. La
+  fenêtre active du groupe y prend 70 % de la hauteur (`focus-height`).
 - Mêmes raccourcis et mêmes gestes que le carrousel (plein écran `Super + J`, jumeaux
-  `Super + I`, clic, bouton agrandir). `Super + K / ←` et `Super + M / →` passent d'un
+  `Super + I` en bandeaux, clic, bouton agrandir). `Super + K / ←` et `Super + M / →` passent d'un
   carrousel à l'autre : la fenêtre entre, devant, dans le cercle de l'autre écran.
 
 **Zones dans la place de devant** : elle se découpe comme un écran à zones, mais chaque
@@ -537,7 +542,7 @@ focus, la répartition bascule, en direct :
 - **le carrousel** : la fenêtre de devant seule garde sa place (`carousel-front-height`) ; dans
   un groupe de la place de devant, la même règle vaut sur la place du groupe : des jumeaux
   (`Super+I`) 60 % / 40 % de la largeur, deux fenêtres l'une sur l'autre (`Super+U`) 70 % /
-  30 % de la hauteur, dans les deux carrousels ;
+  30 % de la hauteur ; le carrousel vertical n'a que des bandeaux, donc 70 % de la hauteur ;
 - **une fenêtre flottante, maximisée ou en plein écran** (y compris `Super+J`) : elle n'est
   pas touchée, et lui donner le focus ne change rien aux zones, qui gardent la répartition de
   la dernière fenêtre rangée active.
