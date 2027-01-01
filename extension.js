@@ -18,8 +18,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Carousels} from './carousel.js';
 import {Restorer} from './restore.js';
 import {DIRECTIONS, ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
-    dragSeparators, equalizeRun, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
-    isPortrait, monitorCycle, nearestInDirection, nodeArea, nodeAt, normalizePath, rotateTree, round3, treeLeaves, validTree, withNode}
+    dragSeparators, equalizeRun, equalizeTree, fitTree, focusAreaOf, focusTree, insetRect, isLeaf, leafAt,
+    isPortrait, monitorCycle, nearestInDirection, nodeArea, nodeAt, normalizePath, pathDepth, rotateTree, round3, treeLeaves, validTree, withNode}
     from './zone-tree.js';
 
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
@@ -224,7 +224,7 @@ export default class TillingzExtension extends Extension {
             () => this._onOverridesChanged());
         this._focusZones = new Map(); // connecteur → zone de la dernière fenêtre active
         this._connect(global.display, 'notify::focus-window', () => this._onFocusZone());
-        this._connect(this._settings, 'changed::focus-ratio', () => this._reapplyAll());
+        this._connect(this._settings, 'changed::focus-area', () => this._reapplyAll());
         this._connect(this._settings, 'changed::show-separators', () => {
             for (const key of [...this._lines?.keys() ?? []])
                 this._removeLine(key);
@@ -830,8 +830,9 @@ export default class TillingzExtension extends Extension {
         // Sur le chemin de la zone active agrandie, le geste règle sa part.
         const side = this._focusSide(this._focusPath(mon, tree), nodePath);
         if (side !== null) {
-            const shown = nodeAt(this._focusTree(mon, tree), nodePath).ratio;
-            this._setFocusShare(shown + sign * step, side);
+            const shown = this._focusTree(mon, tree);
+            this._setFocusShare(nodeAt(shown, nodePath).ratio + sign * step, side,
+                pathDepth(shown, this._focusPath(mon, tree)));
             return;
         }
         this._setNodeRatio(mon, tree, nodePath, nodeAt(tree, nodePath).ratio + sign * step, ws);
@@ -1175,35 +1176,27 @@ export default class TillingzExtension extends Extension {
             ({mon, path: l.path, raw: l.raw, rect: insetRect(l.raw, mon.workArea, gap)}));
     }
 
-    // Zone qui suit le focus (`focus-ratio` > 0) : sur chaque séparateur
-    // entre la racine et la zone de la dernière fenêtre active de l'écran,
-    // le côté de cette zone prend la part `focus-ratio`, l'autre le reste
-    // (ses propres coupures gardent leurs proportions). Les tailles
-    // minimales passent avant (fitTree). La disposition enregistrée n'est
-    // pas touchée : à 0, la coupure réglée à la main revient telle quelle.
-    // L'écran du carrousel n'est pas concerné.
+    // Zone qui suit le focus (`focus-area` > 0) : la zone de la dernière
+    // fenêtre active de l'écran couvre cette part de sa surface ; chaque
+    // séparateur de son chemin lui donne la même part (focusTree), l'autre
+    // côté garde ses proportions. Les tailles minimales passent avant
+    // (fitTree). La disposition enregistrée n'est pas touchée : à 0, la
+    // coupure réglée à la main revient telle quelle. L'écran du carrousel
+    // n'est pas concerné (ses groupes le sont, carousel.js).
     _focusTree(mon, tree) {
-        const r = this._settings.get_double('focus-ratio');
         const path = this._focusPath(mon, tree);
         if (path === null)
             return tree;
-        const t = cloneTree(tree);
-        let n = t;
-        for (const c of path) {
-            if (isLeaf(n))
-                break;
-            n.ratio = c === 'a' ? r : 1 - r;
-            n = n[c];
-        }
+        const t = focusTree(tree, path, this._settings.get_double('focus-area'));
         fitTree(t, '', mon.workArea, this._zoneMins(mon, t, this._activeWs()));
         return t;
     }
 
-    // Chemin de la zone active de l'écran (`focus-ratio` > 0), ou null. Sans
+    // Chemin de la zone active de l'écran (`focus-area` > 0), ou null. Sans
     // zone retenue (aucune fenêtre rangée n'y a eu le focus, comme après un
     // déverrouillage), celle de la fenêtre rangée la plus récemment utilisée.
     _focusPath(mon, tree = this._layout(mon)) {
-        if (!(this._settings.get_double('focus-ratio') > 0) || isLeaf(tree) ||
+        if (!(this._settings.get_double('focus-area') > 0) || isLeaf(tree) ||
             !this._focusZones || this._carousel?.owns(mon.index))
             return null;
         let zone = this._focusZones.get(mon.connector);
@@ -1228,13 +1221,15 @@ export default class TillingzExtension extends Extension {
             ? fpath[nodePath.length] : null;
     }
 
-    // Un geste sur un séparateur du chemin de la zone active règle la part
-    // de celle-ci (`focus-ratio`, enregistrée) : `ratio` est le nouveau ratio
-    // affiché du séparateur, `side` le côté de la zone active.
-    _setFocusShare(ratio, side) {
-        const share = round3(clamp(side === 'a' ? ratio : 1 - ratio, 0.05, 0.95));
-        if (share !== this._settings.get_double('focus-ratio'))
-            this._settings.set_double('focus-ratio', share);
+    // Un geste sur un séparateur du chemin de la zone active règle la
+    // surface de celle-ci (`focus-area`, enregistrée) : `ratio` est le
+    // nouveau ratio affiché du séparateur, `side` le côté de la zone active,
+    // `depth` le nombre de séparateurs de son chemin (focusAreaOf).
+    _setFocusShare(ratio, side, depth) {
+        const share = clamp(side === 'a' ? ratio : 1 - ratio, 0.05, 0.95);
+        const area = round3(clamp(focusAreaOf(share, depth), 0.05, 0.95));
+        if (area !== this._settings.get_double('focus-area'))
+            this._settings.set_double('focus-area', area);
         else
             this._reapplyAll();
     }
@@ -1248,7 +1243,7 @@ export default class TillingzExtension extends Extension {
         const side = this._focusSide(fpath, nodePath);
         if (side !== null) {
             if (after.ratio !== before.ratio)
-                this._setFocusShare(after.ratio, side);
+                this._setFocusShare(after.ratio, side, pathDepth(before, fpath));
         } else {
             stored.ratio = after.ratio;
         }
@@ -1258,7 +1253,7 @@ export default class TillingzExtension extends Extension {
 
     // La fenêtre active, rangée dans une zone : sa zone suit le focus.
     _onFocusZone() {
-        if (!(this._settings.get_double('focus-ratio') > 0))
+        if (!(this._settings.get_double('focus-area') > 0))
             return;
         const entry = this._tracked?.get(global.display.focus_window);
         if (!entry || entry.zone === 'full' ||
@@ -1369,7 +1364,7 @@ export default class TillingzExtension extends Extension {
             this._focusZones.get(connector) !== zone) {
             this._focusZones.set(connector, zone);
             // Les autres fenêtres de l'écran cèdent la place après coup.
-            if (this._settings.get_double('focus-ratio') > 0 && !this._focusIdle) {
+            if (this._settings.get_double('focus-area') > 0 && !this._focusIdle) {
                 this._focusIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
                     this._focusIdle = 0;
                     this._reapplyAll();
@@ -2650,7 +2645,7 @@ export default class TillingzExtension extends Extension {
 
         // Un clic, pas un geste : une application (Firefox) commence le
         // déplacement dès la pression, qui donne aussi le focus. La prise a
-        // arrêté l'agrandissement de sa zone (focus-ratio) : la fenêtre
+        // arrêté l'agrandissement de sa zone (focus-area) : la fenêtre
         // reprend sa zone, à la taille que lui donne le focus.
         if (grab?.win === win && this._tracked.has(win)) {
             const [x, y] = global.get_pointer();

@@ -176,7 +176,7 @@ continue de marcher si les écrans changent.
   déplacée à la souris redevient libre. Certaines applications (Firefox) commencent le
   déplacement dès la pression : une prise relâchée sans que le pointeur ait bougé de 4 px
   (`CLICK_PX`) est un clic, et la fenêtre reprend sa zone à la taille que lui donne le focus
-  (`focus-ratio`). Sans cela, la prise arrêtait l'agrandissement commencé par le focus, et la
+  (`focus-area`, anciennement `focus-ratio`). Sans cela, la prise arrêtait l'agrandissement commencé par le focus, et la
   fenêtre restait à sa petite taille pendant que les autres lui cédaient la place. Lâchée contre un **bord** d'écran (à 16 px près),
   elle est rangée dans une zone de tillingz, au ratio courant. Le bord partagé avec l'écran
   voisin compte aussi : le pointeur ne s'y arrête pas, il faut lâcher dans la bande de 16 px
@@ -564,20 +564,30 @@ dynamique ».
   zones au cercle ou l'inverse emporte sa place (`_carrySlot`, `takeSlot`), si bien que la
   mémoire garde le dernier écran choisi, sans doublon. Les arrivées dans le cercle juste
   après un changement d'écrans (3 s, écran débranché) ne sont pas retenues.
-- **Zone active agrandie** (`focus-ratio`, `_focusTree`) : les ratios du chemin de la zone
-  active sont remplacés au calcul des zones (`_zones`) seulement, puis `fitTree` fait passer
-  les tailles minimales avant ; la disposition enregistrée ne change pas, d'où le retour
-  exact à la coupure réglée quand l'option revient à 0. La zone active est celle de la
-  dernière fenêtre active rangée de chaque écran (`_focusZones`) : donner le focus au
-  carrousel ne change rien à droite. Plus de deux zones : sur chaque séparateur du chemin,
-  la part pour le côté actif, le reste pour l'autre côté, dont les coupures gardent leurs
-  proportions. Un geste de séparateur sur ce chemin (`_moveSeparator`, `_onResized`, le
-  redimensionnement en direct, qui part de l'arbre affiché) règle `focus-ratio`, enregistré
-  : une seule valeur, visible dans les préférences et sauvegardée, plutôt qu'un décalage
-  propre à la session. Les séparateurs hors du chemin sont recopiés dans la disposition
-  enregistrée (`_splitFocusGesture`). `ratio-reset` agit sur la disposition enregistrée
-  seulement. Sans zone active retenue (déverrouillage), la fenêtre rangée la plus
-  récemment utilisée de l'écran (`get_tab_list`).
+- **Zone active agrandie** (`focus-area`, `_focusTree`, `focusTree` de `zone-tree.js`) : les
+  ratios du chemin de la zone active sont remplacés au calcul des zones (`_zones`) seulement,
+  puis `fitTree` fait passer les tailles minimales avant ; la disposition enregistrée ne change
+  pas, d'où le retour exact à la coupure réglée quand l'option revient à 0. La zone active est
+  celle de la dernière fenêtre active rangée de chaque écran (`_focusZones`) : donner le focus
+  au carrousel, à une fenêtre flottante ou en plein écran ne change rien ailleurs. La valeur
+  est une part de la **surface** (demande de nzmonzmp du 2027-01-01 : « quand une fenêtre a le
+  focus, on lui donne 80 % de l'écran (surface) ») : la surface d'une zone est le produit des
+  parts de son chemin, donc chacun des `d` séparateurs du chemin donne `focus-area^(1/d)` au
+  côté actif (`focusShare`), le reste à l'autre côté, dont les coupures gardent leurs
+  proportions. La même part sur chaque séparateur, et non une part choisie par sens (largeur
+  puis hauteur) : le résultat est exact pour toute forme d'arbre, et trois colonnes donnent
+  bien 80 % de la largeur (deux séparateurs de même sens). ~~`focus-ratio`, part de chaque
+  séparateur, surface `r^d`~~ : remplacée par `focus-area` le 2027-01-01, sous un autre nom
+  pour que la valeur 0,7 posée sur poseidon ne soit pas relue comme une surface. Un geste de
+  séparateur sur ce chemin (`_moveSeparator`, `_onResized`, le redimensionnement en direct,
+  qui part de l'arbre affiché) règle `focus-area` par l'inverse (`focusAreaOf` : part^`d`),
+  enregistré : une seule valeur, visible dans les préférences et sauvegardée. Les séparateurs
+  hors du chemin sont recopiés dans la disposition enregistrée (`_splitFocusGesture`).
+  `ratio-reset` agit sur la disposition enregistrée seulement. Sans zone active retenue
+  (déverrouillage), la fenêtre rangée la plus récemment utilisée de l'écran (`get_tab_list`).
+  Dans le carrousel, les groupes de la place de devant suivent la même règle sur leur place
+  (`_shownTree`, zone de `g.focus`) ; un geste sur leur séparateur (`_learnSplit`) passe par
+  `_splitFocusGesture` ; la fenêtre de devant seule n'est pas touchée.
 - **Robustesse du carrousel** : `_safeSync` entoure chaque `_sync` (file d'attente,
   `toggleFull`) ; une erreur est journalisée et tout est rendu (`_teardown`, sinon les
   acteurs cachés remontrés un à un), pour qu'aucune fenêtre ne reste cachée. La
@@ -914,7 +924,7 @@ switch ».
   bougent pas (ce n'est pas `Super+U` des écrans à zones, qui égalise tout l'écran). Une
   première coupure, sans voisine de même sens, garde sa part (`carousel-split-ratio` pour
   des jumeaux, 0,5 ailleurs). Sur un écran à zones, c'est la disposition enregistrée qui est
-  égalisée : avec `focus-ratio`, la zone active reste agrandie par-dessus.
+  égalisée : avec `focus-area`, la zone active reste agrandie par-dessus.
 - **Directions O / K / L / M** (demande du 2027-01-01, mot pour mot : « super + oklm doit
   correspondre a haut gauche bas droite. super+k depuis l'ecran de droite deplace sur
   gauche ») : partout, `O` = haut, `K` = gauche, `L` = bas, `M` = droite, avec `Super`,
@@ -1161,6 +1171,13 @@ lancent `nautilus --new-window`, un terminal et `gnome-calculator`)
     imité, rien ne change (elles avaient déjà le focus). Journal sans erreur ; les trois tests
     gjs passent (rien de nouveau à y tester : tout est dans GNOME). Non vérifié : le vrai
     `Super+E` de poseidon par gsd-media-keys.
+40. `focus-area` à 0,8 (défaut, vérifié le 2027-01-01 par `gjs -m tests/zone-tree.js` seul,
+    sans Shell, à la demande de meta-agents) : deux colonnes, la fenêtre active a 1536 px sur
+    1920 ; trois colonnes, 80 % de la surface et toute la hauteur pour celle du milieu, les deux
+    autres se partagent 20 % ; grille 2 × 2, 80 % de la surface, 89,4 % de la largeur et de la
+    hauteur ; arbre de profondeur 3, 80 % ; à 0, l'arbre reste tel quel ; une taille minimale
+    de voisine passe avant. Non vérifié : le Shell, le carrousel (groupes), les gestes de
+    séparateur qui règlent `focus-area`.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

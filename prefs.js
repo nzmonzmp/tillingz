@@ -117,11 +117,11 @@ export default class TillingzPreferences extends ExtensionPreferences {
         layout.add(lines);
         const focusRatio = new Adw.SpinRow({
             title: 'Zone active agrandie',
-            subtitle: 'Part de l\'écran prise par la zone de la fenêtre active, en direct au changement de focus (0 : coupures réglées à la main ; écrans à zones seulement)',
+            subtitle: 'Part de la surface prise par la zone de la fenêtre active, en direct au changement de focus (0,8 par défaut ; 0 : coupé, coupures réglées à la main ; écrans à zones et groupes du carrousel)',
             digits: 2,
             adjustment: new Gtk.Adjustment({lower: 0, upper: 0.95, step_increment: 0.05}),
         });
-        settings.bind('focus-ratio', focusRatio, 'value', Gio.SettingsBindFlags.DEFAULT);
+        settings.bind('focus-area', focusRatio, 'value', Gio.SettingsBindFlags.DEFAULT);
         layout.add(focusRatio);
 
         // Coupure de chaque écran

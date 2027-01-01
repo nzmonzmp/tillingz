@@ -410,3 +410,49 @@ export function groupRects(tree, paths, area, gap = 0, mins = null) {
     const leaves = treeLeaves(t, area);
     return paths.map(p => insetRect(leaves.find(l => l.path === p)?.raw ?? area, area, gap));
 }
+
+// Zone active agrandie (`focus-area`) : nombre de séparateurs entre la
+// racine et la zone `path` (chemin normalisé).
+export function pathDepth(tree, path) {
+    let n = tree, d = 0;
+    for (const c of path) {
+        if (isLeaf(n))
+            break;
+        d++;
+        n = n[c];
+    }
+    return d;
+}
+
+// Part donnée au côté de la zone active sur chacun des `depth` séparateurs
+// de son chemin, pour qu'elle couvre la part `area` de la surface : la
+// surface d'une zone est le produit des parts de son chemin, d'où la
+// racine `depth`-ième (deux colonnes : 0,8 ; grille 2 × 2 : 0,894 de la
+// largeur et de la hauteur).
+export const focusShare = (area, depth) => depth > 0 ? area ** (1 / depth) : 1;
+
+// Inverse de focusShare : surface couverte quand chaque séparateur du chemin
+// donne la part `share` (un geste sur un séparateur règle la surface).
+export const focusAreaOf = (share, depth) => share ** depth;
+
+// Copie de l'arbre où la zone `path` (normalisé) couvre la part `area` de la
+// surface : chaque séparateur de son chemin donne focusShare à son côté,
+// l'autre côté le reste, et les coupures de l'autre côté gardent leurs
+// proportions (les autres zones se partagent le reste au prorata). `area`
+// nul ou arbre sans coupure : copie inchangée. Les tailles minimales sont
+// à faire passer ensuite (fitTree).
+export function focusTree(tree, path, area) {
+    const t = cloneTree(tree);
+    const depth = pathDepth(t, path);
+    if (!(area > 0) || depth === 0)
+        return t;
+    const r = focusShare(area, depth);
+    let n = t;
+    for (const c of path) {
+        if (isLeaf(n))
+            break;
+        n.ratio = c === 'a' ? r : 1 - r;
+        n = n[c];
+    }
+    return t;
+}

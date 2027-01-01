@@ -20,7 +20,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
-import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree,
+import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree, focusTree,
     equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, validTree, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
@@ -121,7 +121,7 @@ class Carousel {
         for (const key of ['carousel-enabled', 'carousel-monitor', 'carousel-front-height',
             'carousel-front-scale', 'carousel-neighbor-width', 'carousel-split-ratio', 'gap',
             'carousel-vertical-monitor', 'carousel-vertical-front-height',
-            'carousel-vertical-vanish'])
+            'carousel-vertical-vanish', 'focus-area'])
             on(this._settings, `changed::${key}`, queue);
         this.queueSync();
     }
@@ -380,9 +380,23 @@ class Carousel {
         }));
     }
 
+    // Zone de la dernière fenêtre active du groupe (`focus-area` > 0), ou
+    // null : comme sur un écran à zones, elle couvre cette part de la place
+    // du groupe (focusTree).
+    _focusPath(g) {
+        const k = g.indexOf(g.focus);
+        return this._settings.get_double('focus-area') > 0 && k >= 0 ? g.paths[k] : null;
+    }
+
+    // Arbre affiché du groupe : g.tree, zone active agrandie comprise.
+    _shownTree(g) {
+        const path = this._focusPath(g);
+        return path === null ? g.tree : focusTree(g.tree, path, this._settings.get_double('focus-area'));
+    }
+
     // Cadre de chaque fenêtre du groupe posé sur `area` : Map fenêtre → cadre.
     _groupGeometry(g, area) {
-        const rects = groupRects(g.tree, g.paths, area, this._ext._settings.get_int('gap'),
+        const rects = groupRects(this._shownTree(g), g.paths, area, this._ext._settings.get_int('gap'),
             this._groupMins(g));
         return new Map(g.map((w, k) => [w, rects[k]]));
     }
@@ -578,11 +592,23 @@ class Carousel {
         const f = win.get_frame_rect();
         if (Math.abs(f.width - placed.width) <= 1 && Math.abs(f.height - placed.height) <= 1)
             return; // déplacée, pas redimensionnée
-        const tree = cloneTree(g.tree);
+        // Zone active agrandie : le geste part de l'arbre affiché ; les
+        // séparateurs de son chemin règlent `focus-area`, les autres sont
+        // recopiés dans l'arbre gardé (comme sur un écran à zones).
+        const fpath = this._focusPath(g);
+        const before = cloneTree(this._shownTree(g));
+        fitTree(before, '', area, this._groupMins(g));
+        const tree = cloneTree(before);
         if (dragSeparators(tree, g.paths[g.indexOf(win)], area,
             this._ext._settings.get_int('gap'), placed, f, 1)) {
             this._asked.delete(win);
-            this._storeTree(g, tree);
+            if (fpath === null) {
+                this._storeTree(g, tree);
+            } else {
+                const stored = cloneTree(g.tree);
+                this._ext._splitFocusGesture(stored, before, tree, fpath);
+                this._storeTree(g, stored);
+            }
         }
     }
 

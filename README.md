@@ -522,19 +522,42 @@ ce qui est relancé ou non :
 
 ### Zone active agrandie
 
-Réglage `focus-ratio` (0 par défaut : coupé). Sur les écrans à zones (pas celui du
-carrousel), la zone de la dernière fenêtre active prend cette part de l'écran, et les
-autres le reste ; au changement de focus, la proportion bascule, en direct. Sans fenêtre active
-retenue sur l'écran (après un déverrouillage), c'est la fenêtre rangée la plus récemment
-utilisée qui compte. Sur chaque
-séparateur entre le bord de l'écran et cette zone, son côté prend la part, l'autre côté le
-reste, et les coupures de l'autre côté gardent leurs proportions. Les tailles minimales des
-fenêtres passent avant. Un clic sur une fenêtre lui donne aussi sa part, même dans une
-application qui commence un déplacement dès la pression (Firefox). La disposition enregistrée n'est pas modifiée : à 0, les coupures
-réglées à la main reviennent telles quelles. Pendant que l'option est active, déplacer un
-séparateur entre le bord de l'écran et la zone active (clavier ou souris) règle la part
-elle-même (`focus-ratio` est enregistré : 0,70 → 0,71…) ; les autres séparateurs se règlent
-comme d'habitude. `Super + U` (uniformiser) agit sur les coupures gardées, pas sur la part.
+Réglage `focus-area` (0,8 par défaut ; 0 : coupé). La fenêtre qui a le focus couvre 80 % de
+la **surface** de l'écran à zones où elle est rangée, et les autres fenêtres de l'écran se
+partagent les 20 % restants ; au changement de focus, la répartition bascule, en direct :
+
+- **une fenêtre seule** : rien ne change, elle a déjà tout l'écran ;
+- **deux fenêtres côte à côte** (ou l'une sur l'autre) : 80 % et 20 % de la largeur (ou de la
+  hauteur) ;
+- **trois colonnes ou plus** : la fenêtre active a 80 % de la largeur, les autres se partagent
+  le reste en gardant leurs proportions ;
+- **une grille** (colonnes et rangées) : 80 % de la surface n'est pas 80 % de la largeur.
+  Chaque séparateur entre le bord de l'écran et la fenêtre active lui donne la même part, la
+  racine de 0,8 : dans une grille 2 × 2, 89,4 % de la largeur et 89,4 % de la hauteur. De
+  l'autre côté de chaque séparateur, les coupures gardent leurs proportions ;
+- **le carrousel** : la fenêtre de devant garde sa place (`carousel-front-height`) ; dans un
+  groupe de la place de devant (jumeaux, `Super+I`), la fenêtre active couvre 80 % de la place
+  du groupe, comme sur un écran à zones ;
+- **une fenêtre flottante, maximisée ou en plein écran** (y compris `Super+J`) : elle n'est
+  pas touchée, et lui donner le focus ne change rien aux zones, qui gardent la part de la
+  dernière fenêtre rangée active.
+
+Sans fenêtre active retenue sur l'écran (après un déverrouillage), c'est la fenêtre rangée la
+plus récemment utilisée qui compte. Les tailles minimales des fenêtres passent avant. Un clic
+sur une fenêtre lui donne aussi sa part, même dans une application qui commence un
+déplacement dès la pression (Firefox). La disposition enregistrée n'est pas modifiée : à 0,
+les coupures réglées à la main reviennent telles quelles. Pendant que l'option est active,
+déplacer un séparateur entre le bord de l'écran et la zone active (clavier ou souris) règle la
+surface elle-même (`focus-area` est enregistré : 0,80 → 0,82…) ; les autres séparateurs se
+règlent comme d'habitude. `Super + U` (uniformiser) agit sur les coupures gardées, pas sur la
+part. Pour couper la fonction :
+
+```sh
+gsettings --schemadir schemas set org.gnome.shell.extensions.tillingz focus-area 0
+```
+
+`focus-area` remplace `focus-ratio` (part de chaque séparateur, 0 par défaut), retirée le
+2027-01-01 : une valeur déjà posée de `focus-ratio` n'est plus lue.
 
 ### Ce qui est ignoré
 
@@ -563,7 +586,7 @@ disponibles :
   (`carousel-restore`) et les applications jamais relancées (`carousel-restore-exclude`) ;
 - **Carrousel vertical** : son écran (aucun par défaut), la hauteur de la fenêtre de devant et
   le décalage du point de fuite ;
-- **Disposition** : aussi la zone active agrandie (`focus-ratio`) ;
+- **Disposition** : aussi la zone active agrandie (`focus-area`, 0,8 par défaut, 0 la coupe) ;
 - **Mémoire des fenêtres** : activer ou couper la fonction, tout oublier ;
 - **Règles de placement** : la liste JSON, vérifiée avant d'être enregistrée (sa durée,
   `placement-rules-window`, se règle en ligne de commande) ;

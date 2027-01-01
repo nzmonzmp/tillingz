@@ -170,11 +170,11 @@
       <default>true</default>
       <summary>Ranger les nouvelles fenêtres là où leur application était rangée</summary>
     </key>
-    <key name="focus-ratio" type="d">
+    <key name="focus-area" type="d">
       <range min="0" max="0.95"/>
-      <default>0</default>
-      <summary>Part de l'écran prise par la zone de la fenêtre active</summary>
-      <description>0 : désactivé, les coupures restent celles réglées. Sinon, sur chaque écran à zones (hors carrousel), la zone de la dernière fenêtre active prend cette part de chaque séparateur qui la sépare du reste ; au changement de focus, la proportion bascule, en direct. Les tailles minimales des fenêtres passent avant. La disposition enregistrée n'est pas modifiée.</description>
+      <default>0.8</default>
+      <summary>Part de la surface prise par la zone de la fenêtre active</summary>
+      <description>0 : désactivé, les coupures restent celles réglées. Sinon, sur chaque écran à zones (hors carrousel) et dans chaque groupe de la place de devant d'un carrousel, la zone de la dernière fenêtre active couvre cette part de la surface ; les autres zones se partagent le reste. Chaque séparateur entre le bord et cette zone lui donne la même part (racine de la surface : 0,8 pour deux fenêtres côte à côte, 0,894 de la largeur et de la hauteur dans une grille 2 × 2). Au changement de focus, la répartition bascule, en direct. Les tailles minimales des fenêtres passent avant. La disposition enregistrée n'est pas modifiée. Remplace focus-ratio (part de chaque séparateur), retirée le 2027-01-01.</description>
     </key>
     <key name="placement-rules-window" type="i">
       <range min="0" max="3600"/>
