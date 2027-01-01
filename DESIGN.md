@@ -598,8 +598,8 @@ dynamique ».
   fenêtre de plus dans le groupe »), seule la forme change. Pile de rangées égales dans
   l'ordre de lecture plutôt qu'un pivot de l'arbre, qui laisserait des colonnes dans une
   grille.
-- **Bandeaux préférés** (`prefer-rows`, `prefer-rows-min-height`) : demande de nzmonzmp du
-  2027-01-02 (« on privilégie les grandes largeurs de fenêtres » ; trois terminaux, dont Orgue
+- **Espace partagé** (`prefer-rows`, `prefer-rows-min-height`, `sharedLayout`) : demandes de
+  nzmonzmp du 2027-01-02 (« on privilégie les grandes largeurs de fenêtres » ; trois terminaux, dont Orgue
   et Tierce, en colonnes étroites dans un groupe du carrousel de gauche mis en plein écran,
   arbre `v` 0,747 puis `v` 0,546, fait par deux `Super+I`). Reprise de procédés plus anciens
   plutôt qu'une règle neuve : le sens de coupure choisi selon la forme (première coupure d'un
@@ -619,6 +619,15 @@ dynamique ».
   bandeaux restent des bandeaux (pas de retour automatique aux colonnes, qui ferait sauter les
   fenêtres). Les écrans à zones gardent `Super+I` en colonnes : leur arbre est réglé à la main,
   coupure par coupure.
+  Forme précisée le même jour (« la fenêtre principale garde sa hauteur avec un split
+  vertical, Orgue et Tierce se partagent l'espace restant avec un horizontal ») : trois
+  fenêtres et plus, principale + pile (`isMainStack`), et non tout en bandeaux (~~`8bfdd13`,
+  toutes les fenêtres en bandeaux~~) ; deux fenêtres restent en bandeaux. Principale = la
+  première dans l'ordre de lecture (celle qui était devant quand le groupe s'est formé, ou
+  la colonne de gauche), et non une application nommée : rien n'y dépend d'un titre. Changer
+  de principale = échanger (`swapZone`, `Super+Ctrl+K/M`), l'arbre ne change pas. Le seuil
+  compte les bandeaux de la pile (`stackCount` : n − 1 dès trois). Une forme déjà en place
+  garde ses séparateurs, réglés à la main ou appris.
 - **Robustesse du carrousel** : `_safeSync` entoure chaque `_sync` (file d'attente,
   `toggleFull`) ; une erreur est journalisée et tout est rendu (`_teardown`, sinon les
   acteurs cachés remontrés un à un), pour qu'aucune fenêtre ne reste cachée. La
@@ -1214,13 +1223,14 @@ lancent `nautilus --new-window`, un terminal et `gnome-calculator`)
     rangées, la gauche en haut ; une grille 2 × 2 devient quatre bandeaux égaux de toute la
     largeur, dans l'ordre de lecture ; la fenêtre active de quatre bandeaux a 70 % de la
     hauteur. Non vérifié : `Super+I` dans le Shell, un groupe envoyé depuis l'écran de gauche.
-42. Bandeaux préférés (`prefer-rows`, 300 px ; vérifié le 2027-01-02 par
-    `gjs -m tests/zone-tree.js` seul, sans Shell) : trois fenêtres en plein écran d'un écran
-    1920 × 1080 (1050 px) deviennent trois bandeaux de toute la largeur, la colonne de gauche en
-    haut ; le bandeau actif a 735 px (70 %) ; quatre colonnes restent des colonnes (262 px),
-    quatre bandeaux à 200 px. Non vérifié : le Shell, les tailles minimales réelles des
-    fenêtres, `Super+I` puis `Super+J` sur les trois terminaux de poseidon, la restauration du
-    groupe à l'ouverture de session.
+42. Espace partagé (`prefer-rows`, 300 px ; vérifié le 2027-01-02 par
+    `gjs -m tests/zone-tree.js` seul, sans Shell), écran 1920 × 1080 (1050 px) : deux colonnes
+    deviennent deux bandeaux ; les trois colonnes du groupe de terminaux (`v` 0,747 / `v`
+    0,546) deviennent principale (960 × 1050, à gauche) + deux bandeaux de 525 px à droite ;
+    principale active, 1152 px de large ; bandeau actif, 1152 × 735 ; une forme déjà en place
+    garde ses séparateurs ; quatre fenêtres, principale + trois bandeaux en plein écran, colonnes
+    gardées devant (282 px). Non vérifié : le Shell, les tailles minimales réelles, `Super+I`,
+    `Super+Ctrl+K/M` et la restauration du groupe de poseidon.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

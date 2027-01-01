@@ -485,13 +485,38 @@ export function bandTree(tree) {
 // tiennent dans la hauteur `height`, chacune d'au moins `minHeight` px.
 export const rowsFit = (height, n, minHeight) => n > 0 && height / n >= minHeight;
 
-// Arbre d'un groupe de la place de devant, bandeaux préférés : si ses zones
-// tiennent en rangées d'au moins `minHeight` px dans la hauteur `height`,
-// la pile de bandeaux (bandTree) ; sinon l'arbre tel quel (colonnes
-// comprises). Renvoie {tree, remap} comme bandTree.
-export function preferRows(tree, height, minHeight) {
-    if (rowsFit(height, leafOrder(tree).length, minHeight))
-        return bandTree(tree);
+// Nombre de bandeaux d'un espace partagé de `n` fenêtres (sharedLayout) :
+// deux fenêtres, deux bandeaux ; trois et plus, la pile à côté de la
+// fenêtre principale en compte n - 1.
+export const stackCount = n => n >= 3 ? n - 1 : n;
+
+// Vrai si l'arbre est « principale + pile » : une coupure verticale, la
+// fenêtre principale seule à gauche, des bandeaux à droite.
+export function isMainStack(n) {
+    return !isLeaf(n) && n.split === 'v' && isLeaf(n.a) && !isLeaf(n.b) && onlyBands(n.b);
+}
+
+// Espace partagé d'un groupe de la place de devant (`prefer-rows`), pour
+// garder de grandes largeurs : deux fenêtres l'une au-dessus de l'autre ; trois
+// et plus, la fenêtre principale (la première dans l'ordre de lecture) à
+// gauche sur toute la hauteur, coupure verticale, et les autres empilées à
+// droite en bandeaux égaux, dans l'ordre. Seulement si chaque bandeau garde
+// `minHeight` px dans la hauteur `height` (rowsFit) ; sinon l'arbre tel
+// quel. Un arbre déjà à cette forme est gardé (ses séparateurs réglés
+// aussi). Renvoie {tree, remap} comme bandTree.
+export function sharedLayout(tree, height, minHeight) {
     const order = leafOrder(tree);
-    return {tree, remap: new Map(order.map(p => [p, p]))};
+    const n = order.length;
+    const same = {tree, remap: new Map(order.map(p => [p, p]))};
+    if (n < 2 || !rowsFit(height, stackCount(n), minHeight))
+        return same;
+    if (n === 2)
+        return bandTree(tree);
+    if (isMainStack(tree))
+        return same;
+    const chain = k => k === 1 ? {} : {split: 'h', ratio: round3(1 / k), a: {}, b: chain(k - 1)};
+    const m = n - 1;
+    const remap = new Map(order.map((p, k) => [p, k === 0 ? 'a'
+        : 'b' + 'b'.repeat(k - 1) + (k === m ? '' : 'a')]));
+    return {tree: {split: 'v', ratio: 0.5, a: {}, b: chain(m)}, remap};
 }

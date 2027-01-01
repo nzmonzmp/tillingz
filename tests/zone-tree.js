@@ -9,7 +9,7 @@
 import System from 'system';
 
 import {ancestorSplit, bandTree, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusShare, focusShareOf,
-    focusTree, groupRects, leafOrder, isPortrait, onlyBands, pathCounts, preferRows, rowsFit, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
+    focusTree, groupRects, leafOrder, isPortrait, isMainStack, onlyBands, pathCounts, rowsFit, sharedLayout, stackCount, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -282,30 +282,51 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
     check('quatre bandeaux : la fenêtre active a 70 % de la hauteur', Math.abs(act.height - 1344) <= 2, act);
 }
 
-// Bandeaux préférés (`prefer-rows`, 300 px) dans les groupes du carrousel
+// Espace partagé (`prefer-rows`, 300 px) dans les groupes du carrousel
 // paysage : écran 1920 × 1080, zone de travail de 1050 px de haut.
 {
     const full = {x: 0, y: 30, width: 1920, height: 1050};
-    check('trois fenêtres en plein écran : 350 px chacune, bandeaux', rowsFit(1050, 3, 300), null);
-    check('quatre fenêtres en plein écran : 262 px, colonnes', !rowsFit(1050, 4, 300), null);
+    const at = (r, p) => treeLeaves(r.tree, full).find(l => l.path === r.remap.get(p)).raw;
+    check('bandeaux de la pile : 2 pour 2 fenêtres, 2 pour 3, 3 pour 4',
+        stackCount(2) === 2 && stackCount(3) === 2 && stackCount(4) === 3, null);
     check('aucune fenêtre : rien', !rowsFit(1050, 0, 300), null);
+
+    // Deux fenêtres côte à côte : l'une au-dessus de l'autre.
+    const r2 = sharedLayout(cut({}, '', 'v'), full.height, 300);
+    check('deux fenêtres : deux bandeaux de toute la largeur, la gauche en haut',
+        onlyBands(r2.tree) && at(r2, 'a').width === 1920 && at(r2, 'a').y === 30, r2);
 
     // Le groupe de trois terminaux en colonnes (v 0,747 puis v 0,546).
     const cols = {split: 'v', ratio: 0.747, a: {split: 'v', ratio: 0.546, a: {}, b: {}}, b: {}};
-    const r = preferRows(cols, full.height, 300);
-    const leaves = treeLeaves(r.tree, full);
-    check('trois colonnes en plein écran : trois bandeaux de toute la largeur',
-        onlyBands(r.tree) && leaves.length === 3 && leaves.every(l => l.raw.width === 1920), leaves);
-    check('ordre gardé : la colonne de gauche en haut',
-        treeLeaves(r.tree, full).find(l => l.path === r.remap.get('aa')).raw.y === 30, r.remap);
-    const f = focusTree(r.tree, r.remap.get('ab'), {v: 0.6, h: 0.7});
-    const act = treeLeaves(f, full).find(l => l.path === r.remap.get('ab')).raw;
-    check('bandeau actif : 70 % de la hauteur', Math.abs(act.height - 735) <= 2, act);
+    const r = sharedLayout(cols, full.height, 300);
+    check('trois colonnes : principale + pile', isMainStack(r.tree), r.tree);
+    const main = at(r, 'aa'), o = at(r, 'ab'), t = at(r, 'b');
+    check('principale : la première, à gauche, toute la hauteur',
+        main.x === 0 && main.height === 1050 && main.width === 960, main);
+    check('les deux autres : empilées à droite, même largeur, l\'une au-dessus de l\'autre',
+        o.x === 960 && t.x === 960 && o.width === 960 && o.y < t.y && o.height === 525, [o, t]);
 
+    // Parts : 60 % de la largeur pour la colonne active, 70 % de la hauteur
+    // pour le bandeau actif de la pile.
+    const sh = {v: 0.6, h: 0.7};
+    const leafOf = (tree, p) => treeLeaves(tree, full).find(l => l.path === p).raw;
+    const fm = focusTree(r.tree, r.remap.get('aa'), sh);
+    check('principale active : 60 % de la largeur', leafOf(fm, r.remap.get('aa')).width === 1152, leafOf(fm, r.remap.get('aa')));
+    const fo = focusTree(r.tree, r.remap.get('b'), sh);
+    const act = leafOf(fo, r.remap.get('b'));
+    check('bandeau actif de la pile : 60 % de la largeur, 70 % de la hauteur',
+        act.width === 1152 && Math.abs(act.height - 735) <= 1, act);
+
+    check('déjà principale + pile : gardé tel quel (séparateurs réglés)',
+        sharedLayout({split: 'v', ratio: 0.55, a: {}, b: {split: 'h', ratio: 0.4, a: {}, b: {}}}, 1050, 300).tree.ratio === 0.55, null);
+
+    // Quatre fenêtres : pile de trois (350 px) en plein écran, rien devant (848 px : 282 px).
     const four = cut(cut(cut({}, '', 'v'), 'a', 'v'), 'b', 'v');
-    const r4 = preferRows(four, full.height, 300);
-    check('quatre colonnes : gardées (bandeaux trop bas)', r4.tree === four && r4.remap.get('ab') === 'ab', r4);
-    check('seuil plus bas (200 px) : quatre bandeaux', onlyBands(preferRows(four, full.height, 200).tree), null);
+    const r4 = sharedLayout(four, full.height, 300);
+    check('quatre fenêtres en plein écran : principale + trois bandeaux',
+        isMainStack(r4.tree) && treeLeaves(r4.tree.b, full).length === 3, r4.tree);
+    const r4f = sharedLayout(four, 848, 300);
+    check('quatre fenêtres devant : colonnes gardées (bandeaux trop bas)', r4f.tree === four, r4f);
 }
 
 if (failed) {

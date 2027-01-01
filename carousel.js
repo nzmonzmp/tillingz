@@ -20,7 +20,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
-import {ancestorSplit, bandTree, cloneTree, preferRows, rowsFit, collapseSplit, dragSeparators, fitTree, focusTree,
+import {ancestorSplit, bandTree, cloneTree, rowsFit, sharedLayout, stackCount, collapseSplit, dragSeparators, fitTree, focusTree,
     equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, validTree, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
@@ -367,12 +367,13 @@ class Carousel {
         // Carrousel vertical : des bandeaux seulement, jamais côte à côte
         // (demande de nzmonzmp du 2027-01-02). Un groupe arrivé d'ailleurs
         // ou restauré y devient une pile de rangées, dans l'ordre de lecture.
-        // Ailleurs, bandeaux préférés (`prefer-rows`) tant que chaque rangée
-        // garde `prefer-rows-min-height` px dans la place du groupe : les
-        // fenêtres gardent toute la largeur (terminaux, pages).
+        // Ailleurs, espace partagé (`prefer-rows`, sharedLayout) : deux
+        // bandeaux, ou la fenêtre principale à gauche et la pile de
+        // bandeaux à droite, tant que chaque bandeau garde
+        // `prefer-rows-min-height` px : de grandes largeurs (terminaux).
         let bands = this.vertical ? bandTree(tree)
             : this._preferRows() && this._index >= 0
-                ? preferRows(tree, this._groupArea(g).height, this._settings.get_int('prefer-rows-min-height'))
+                ? sharedLayout(tree, this._groupArea(g).height, this._settings.get_int('prefer-rows-min-height'))
                 : null;
         // Comme pour toute coupure, les tailles minimales connues des
         // fenêtres passent avant (fitTree) : des bandeaux où l'une ne
@@ -453,9 +454,12 @@ class Carousel {
         // Carrousel vertical : Super+I coupe aussi en haut / bas (bandeaux).
         // Ailleurs aussi, bandeaux préférés, tant que le groupe agrandi tient
         // en rangées assez hautes (`prefer-rows`) ; au-delà, des colonnes.
+        // Espace partagé (`prefer-rows`) : la fenêtre ajoutée va dans les
+        // bandeaux (jumeaux l'un au-dessus de l'autre, puis la pile à côté
+        // de la fenêtre principale) ; _setGroup range l'arbre.
         const n = (c.g?.length ?? 1) + 1;
         if (this.vertical || (orient === 'v' && this._preferRows() &&
-            rowsFit(this._groupArea(c.g).height, n, this._settings.get_int('prefer-rows-min-height'))))
+            rowsFit(this._groupArea(c.g).height, stackCount(n), this._settings.get_int('prefer-rows-min-height'))))
             orient = 'h';
         const {members, front} = c;
         const units = this._units(members);

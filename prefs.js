@@ -216,8 +216,8 @@ export default class TillingzPreferences extends ExtensionPreferences {
         settings.bind('carousel-neighbor-width', neighborWidth, 'value', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(neighborWidth);
         const preferRows = new Adw.SwitchRow({
-            title: 'Bandeaux préférés dans les groupes',
-            subtitle: 'Fenêtres d\'un groupe empilées sur toute la largeur plutôt que côte à côte (Super+I coupe en haut / bas)',
+            title: 'Espace partagé : grandes largeurs',
+            subtitle: 'Deux fenêtres d\'un groupe l\'une au-dessus de l\'autre ; trois et plus, la principale à gauche et les autres empilées à droite',
         });
         settings.bind('prefer-rows', preferRows, 'active', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(preferRows);

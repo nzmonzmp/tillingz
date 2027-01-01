@@ -367,18 +367,25 @@ un clic sur elle le ramène devant. `Super + J` le met entier sur tout l'écran,
 place du premier séparateur de jumeaux est retenue (`carousel-split-ratio`) pour les suivants ;
 les groupes, eux, durent le temps de la session. Plusieurs groupes peuvent coexister.
 
-**Bandeaux préférés** (`prefer-rows`, vrai par défaut) : les fenêtres d'un groupe s'empilent
-en rangées sur toute la largeur plutôt que côte à côte, pour garder de grandes largeurs
-(terminaux, pages). Tant que chaque rangée garde `prefer-rows-min-height` px (300 par
-défaut : hauteur de la place du groupe divisée par le nombre de fenêtres) et que chaque
-fenêtre y tient à sa taille minimale, `Super + I` y coupe en haut / bas, et un groupe en
-colonnes (restauré, venu de l'autre écran, ou mis en plein écran par `Super + J`, où la place
-grandit) devient une pile de rangées, dans l'ordre de lecture. Au-delà, des colonnes. Sur un
-écran 1920 × 1080 avec `carousel-front-scale` à 1,225, la place de devant (848 px de haut)
-tient deux bandeaux, le plein écran (1048 px) trois ; quatre fenêtres restent en colonnes. La
-fenêtre active d'un bandeau prend 70 % de la hauteur (`focus-height`). Revenir du plein écran
-ne remet pas les colonnes. Le carrousel vertical n'a que des bandeaux, quel que soit ce
-réglage ; les écrans à zones ne sont pas concernés.
+**Espace partagé** (`prefer-rows`, vrai par défaut) : dans un groupe, les fenêtres gardent de
+grandes largeurs (terminaux, pages). **Deux fenêtres** s'empilent l'une au-dessus de l'autre,
+sur toute la largeur. **Trois et plus** : la fenêtre principale (la première du groupe, en
+haut à gauche dans l'ordre de lecture) garde toute la hauteur à gauche, coupure verticale, et
+les autres s'empilent à droite en bandeaux, séparés à l'horizontale. Les parts suivent le
+focus : la colonne de la fenêtre active prend 60 % de la largeur (`focus-width`), le bandeau
+actif de la pile 70 % de sa hauteur (`focus-height`). `Super + Ctrl + K / M` échange la
+fenêtre active avec sa voisine de gauche ou de droite : c'est ainsi qu'une fenêtre de la pile
+devient la principale ; `Super + Ctrl + O / L` échange dans la pile. `Super + I` ajoute la
+fenêtre suivante du cercle dans les bandeaux (la pile, sous la fenêtre active si elle y est,
+en haut sinon). Tout cela tant que chaque bandeau garde `prefer-rows-min-height` px (300 par
+défaut : hauteur de la place du groupe divisée par le nombre de bandeaux) et que chaque
+fenêtre y tient à sa taille minimale ; au-delà, l'arbre reste tel quel, et `Super + I`
+coupe en gauche / droite. Un groupe en colonnes (restauré, venu de l'autre écran, ou mis en
+plein écran par `Super + J`, où la place grandit) prend cette forme ; revenir du plein écran ne
+la défait pas. Sur un écran 1920 × 1080 avec `carousel-front-scale` à 1,225, la place de
+devant (848 px de haut) la tient jusqu'à trois fenêtres, le plein écran (1048 px) jusqu'à
+quatre. Le carrousel vertical n'a que des bandeaux, quel que soit ce réglage ; les écrans à
+zones ne sont pas concernés.
 
 **Remonter ou descendre une fenêtre dans le cercle** : `Super + P` échange la fenêtre de devant
 (ou son groupe) avec la précédente, à gauche dans le carrousel, au-dessus dans le carrousel

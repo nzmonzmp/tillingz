@@ -172,14 +172,14 @@
     </key>
     <key name="prefer-rows" type="b">
       <default>true</default>
-      <summary>Bandeaux préférés dans les groupes du carrousel</summary>
-      <description>Vrai : les fenêtres d'un groupe de la place de devant d'un carrousel (jumeaux, groupe en plein écran de Super+J) s'empilent en rangées sur toute la largeur, plutôt que côte à côte, tant que chaque rangée garde prefer-rows-min-height px ; Super+I y coupe alors en haut / bas. Au-delà, des colonnes. Le carrousel vertical n'a que des bandeaux, quel que soit ce réglage. Les écrans à zones ne sont pas concernés.</description>
+      <summary>Espace partagé des groupes du carrousel : de grandes largeurs</summary>
+      <description>Vrai : dans un groupe de la place de devant d'un carrousel (jumeaux, groupe en plein écran de Super+J), deux fenêtres s'empilent l'une au-dessus de l'autre ; trois et plus, la fenêtre principale (la première du groupe) garde toute la hauteur à gauche et les autres s'empilent à droite en bandeaux. Tant que chaque bandeau garde prefer-rows-min-height px ; Super+I ajoute alors la fenêtre dans les bandeaux. Au-delà, l'arbre reste tel quel. Le carrousel vertical n'a que des bandeaux, quel que soit ce réglage. Les écrans à zones ne sont pas concernés.</description>
     </key>
     <key name="prefer-rows-min-height" type="i">
       <range min="50" max="4000"/>
       <default>300</default>
       <summary>Hauteur minimale d'un bandeau (px)</summary>
-      <description>Hauteur de la place du groupe divisée par le nombre de fenêtres : en dessous, prefer-rows laisse les colonnes.</description>
+      <description>Hauteur de la place du groupe divisée par le nombre de bandeaux (n − 1 dès trois fenêtres) : en dessous, prefer-rows laisse l'arbre tel quel.</description>
     </key>
     <key name="focus-width" type="d">
       <range min="0" max="0.95"/>
