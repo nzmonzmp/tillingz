@@ -190,6 +190,21 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
     const c = verticalGeometry(pa, 0.5, 4, 0);
     check('vertical : décalage 0, miniatures centrées',
         near(c.slots[0].rect.x + c.slots[0].rect.width / 2, 2520), c.slots[0].rect);
+    // Défaut depuis le 2027-01-01 : 70 % de la hauteur (zone de travail
+    // 1200 × 1888 sous la barre du haut). Les trois étages tiennent dans les
+    // 283 px de chaque côté, et chacun reste visible.
+    const wa7 = {x: 1920, y: 32, width: 1200, height: 1888};
+    const d7 = verticalGeometry(wa7, 0.7, 9, 0.1);
+    check('vertical 0,7 : devant 1200 × 1322, centrée', d7.front.height === 1322 &&
+        d7.front.y === 32 + 283 && d7.front.width === 1200, d7.front);
+    const all7 = d7.slots.filter(Boolean).map(sl => sl.rect).concat(d7.more ? [d7.more.rect] : []);
+    check('vertical 0,7 : toutes les miniatures dans la zone de travail',
+        all7.every(r => r.y >= 31 && r.y + r.height <= 1921), all7.map(rect));
+    const [n1, n2, n3] = [0, 1, 2].map(k => rect(d7.slots[k]?.rect ?? d7.more.rect));
+    check('vertical 0,7 : voisine d\'au moins 200 px de large, étages décroissants',
+        n1.width >= 200 && n2.width < n1.width && n3.width < n2.width, [n1, n2, n3]);
+    check('vertical 0,7 : chaque étage dépasse du précédent, le fond contre le bord',
+        n2.y + n2.height > n1.y + n1.height && near(n3.y + n3.height, 1920), [n1, n2, n3]);
     for (const h of [0.3, 0.9]) {
         const e = verticalGeometry(pa, h, 9, 0.1);
         const all = e.slots.filter(Boolean).map(sl => sl.rect).concat(e.more ? [e.more.rect] : []);

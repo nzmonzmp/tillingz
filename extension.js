@@ -305,9 +305,12 @@ export default class TillingzExtension extends Extension {
     _bindKeys() {
         const actions = {
             'move-up': () => this._moveFocused('up'),
-            // Sur l'écran du carrousel, Super+K fait comme Super+↑ (demande
-            // du 2026-12-29) ; Super+← garde son sens.
-            'move-left': () => this._moveFocused(this._carouselKey() ? 'up' : 'left'),
+            // O / K / L / M = haut / gauche / bas / droite partout
+            // (demande du 2027-01-01, qui remplace celle du 2026-12-29 où
+            // Super+K faisait comme Super+↑ dans le carrousel) : dans un
+            // carrousel, haut / bas font tourner le cercle, gauche / droite
+            // envoient vers l'écran voisin.
+            'move-left': () => this._moveFocused('left'),
             'move-down': () => this._moveFocused('down'),
             'move-right': () => this._moveFocused('right'),
             'toggle-full': () => this._toggleFocused(),
@@ -410,16 +413,9 @@ export default class TillingzExtension extends Extension {
         }
     }
 
-    // Vrai si la touche du raccourci en cours est K (et non la flèche ←) et
-    // que la fenêtre active est dans le carrousel. Le gestionnaire d'un
-    // raccourci ne reçoit pas la touche (move-left porte K et ←) : on la lit
-    // dans l'événement en cours de traitement.
-    _carouselKey() {
-        return this._eventKeyIs(Clutter.KEY_k, Clutter.KEY_K) &&
-            !!this._carousel?.inRing(global.display.focus_window);
-    }
-
-    // Vrai si la touche de l'événement en cours est l'une de `syms`.
+    // Vrai si la touche de l'événement en cours est l'une de `syms`. Le
+    // gestionnaire d'un raccourci ne reçoit pas la touche (unsplit-horizontal
+    // porte P et U) : on la lit dans l'événement en cours de traitement.
     _eventKeyIs(...syms) {
         let sym = 0;
         try {

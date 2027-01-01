@@ -586,11 +586,9 @@ dynamique ».
   place de devant, puis l'envoie sur l'écran si besoin. `move_to_monitor` seul ne suffit
   pas : mutter laisse sur son écran une fenêtre plus haute que la zone de travail du
   carrousel (une zone de l'écran portrait, 1551 px de haut).
-- **`Super+K` fait comme `Super+↑`** sur l'écran du carrousel (demande du 2026-12-29 : « dans
-  le carrousel super+k fait comme super+haut ») : il fait tourner le cercle, comme `Super+O`.
-  `move-left` porte `Super+K` et `Super+←` ; son gestionnaire ne reçoit pas la touche, lue
-  dans l'événement en cours (`Clutter.get_current_event`). Ailleurs, `Super+K` garde son
-  sens (zone de gauche).
+- ~~**`Super+K` fait comme `Super+↑`** sur l'écran du carrousel (demande du 2026-12-29)~~ :
+  remplacé le 2027-01-01, voir « Directions O / K / L / M » plus bas (`Super+K` = gauche
+  partout).
 - **Sortir du cercle vers un autre écran** : au clavier (`Super+←` / `Super+M`), la fenêtre
   va dans la zone la plus proche de l'écran voisin (`_moveCarousel`). Sortie autrement
   (raccourci de GNOME `Super+Maj+←/→`, application qui se déplace), elle entre dans la zone
@@ -757,7 +755,8 @@ dynamique ».
     compteur ne bouge plus, les autres restent des clones vivants) ; un clic sur l'image la
     ramène devant, en plein écran ; `Super+O` aussi ; `Super+J` la sort du plein écran à la
     place de devant (1680 × 895), `Super+J` l'y remet. Journal sans erreur.
-23. Sur l'écran du carrousel, `Super+K` et `Super+↑` font comme `Super+O` (la précédente
+23. ~~Sur l'écran du carrousel, `Super+K`~~ (remplacé le 2027-01-01 : `Super+K` = gauche,
+    critère 32) `Super+↑` fait comme `Super+O` (la précédente
     devant), `Super+↓` comme `Super+L` (la suivante). Hors du cercle, `Super+K` n'est pas
     détourné (seulement si la fenêtre active est dans le cercle). (`Super+←` n'a pas pu être essayé dans le Shell sans
     écran, où GNOME garde ce raccourci ; appelé directement, il sort la fenêtre vers l'écran
@@ -841,7 +840,7 @@ switch ».
   ancien usage sur les écrans à zones** (retirer l'horizontale, pendant de `Super+P` qui y
   coupe en haut / bas) : les deux gestes sont portés par le même raccourci,
   `unsplit-horizontal` (`['<Super><Shift>p', '<Super><Shift>u']`), et dans un carrousel la
-  touche P de l'événement fait l'échange, U le retrait (lue comme `Super+K`, `_eventKeyIs`).
+  touche P de l'événement fait l'échange, U le retrait (lue dans l'événement en cours, `_eventKeyIs`).
   Ainsi la paire P / Maj+P a partout des sens opposés (couper / retirer sur un écran,
   remonter / descendre dans un carrousel), sans raccourci en double. `Super+Ctrl+O/K/L/M`
   sur un écran à zones font comme `Super+O/K/L/M` (la fenêtre va dans la zone voisine) :
@@ -865,9 +864,19 @@ switch ».
   zones, l'arbre du groupe **remplace la zone visée**, qui se découpe comme le groupe, chaque
   fenêtre dans sa zone ; les fenêtres déjà dans cette zone vont dans sa première sous-zone, et
   les séparateurs cèdent aux tailles minimales comme après une coupure. Dans un même
-  carrousel, il n'y a pas de déplacement vers la gauche ou la droite : `Super+O/L` (et
-  `Super+K`) y font tourner le cercle, et le groupe tourne déjà d'un bloc. Une fenêtre d'un
+  carrousel, il n'y a pas de déplacement vers la gauche ou la droite : `Super+O/L` y font
+  tourner le cercle, et le groupe tourne déjà d'un bloc. Une fenêtre d'un
   écran à zones part seule, comme avant (ses zones ne sont pas un groupe).
+- **Directions O / K / L / M** (demande du 2027-01-01, mot pour mot : « super + oklm doit
+  correspondre a haut gauche bas droite. super+k depuis l'ecran de droite deplace sur
+  gauche ») : partout, `O` = haut, `K` = gauche, `L` = bas, `M` = droite, avec `Super`,
+  `Super+Maj` (séparateurs), `Super+Ctrl` (échange de zones) et `Super+Alt` (focus).
+  `Super+K` ne fait donc plus comme `Super+↑` dans un carrousel : comme `Super+←`, il envoie
+  la fenêtre de devant, ou son groupe entier (pivoté si besoin), sur l'écran de gauche. Dans
+  les deux carrousels, `Super+O` / `Super+L` font tourner le cercle, et non `Super+K` /
+  `Super+M` dans le carrousel paysage : ceux-ci y gardent la sortie vers l'écran voisin,
+  que nzmonzmp a demandée pour `Super+M` le même jour (« super+m deplace une fenetre vers la
+  droite »), et il n'y a ni écran ni zone au-dessus ou au-dessous d'un carrousel.
 - **Choix de nzmonzmp** (2027-01-01, « je suis tes reco ») : déplacer une fenêtre d'une zone à
   l'autre par `Super+Ctrl+O/K/L/M`, et non par `Super+O/K/L/M`, qui gardent la rotation ;
   l'échange avec la suivante sur `Super+Maj+P` ; **pas de raccourci pour uniformiser** les zones
@@ -924,6 +933,16 @@ switch ».
     passe. Non vérifiés : un vrai écran, de vraies applications (Firefox peut tarder plus de
     deux secondes à changer d'écran).
 
+32. Même Shell, carrousel vertical à son défaut (0,7) : devant 1200 × 1322 à y = 315.
+    Carrousel vertical : `Super+L` / `Super+O` font tourner le cercle, `Super+K` ne fait
+    rien (pas d'écran à gauche dans ce Shell), `Super+M` envoie la fenêtre dans le carrousel
+    paysage. Carrousel paysage : `Super+L` / `Super+O` tournent, `Super+M` ne fait rien (pas
+    d'écran à droite), `Super+I` puis `Super+K` envoient les jumeaux dans le carrousel
+    vertical, pivotés (F4 en haut, F3 en bas, 661 px chacune) ; `Super+M` les ramène côte à
+    côte. Dans ce Shell, l'écran portrait est à gauche (l'inverse de poseidon) : c'est donc
+    `Super+K` qui y mène. Journal sans erreur ; `gjs -m tests/carousel-geometry.js`
+    (défaut 0,7) passe.
+
 ### Carrousel vertical (ajout du 2026-12-31)
 
 **Demande** (mot pour mot) : « sur l'écran de droite, je voudrais un carroussel vertical avec
@@ -938,15 +957,18 @@ sur l'écran de gauche avec un point de fuite sur légeremlent sur le cote droit
   carrousel paysage, le coupe : ses zones reviennent. Le défaut ne change donc rien pour qui
   ne pose pas la clé.
 - **Devant** : toute la largeur de la zone de travail, centrée en hauteur, à
-  `carousel-vertical-front-height` de la hauteur (0,5 par défaut, de 0,3 à 0,9) : 1200 × 960
-  sur un écran portrait 1200 × 1920. `carousel-front-scale` ne s'y applique pas (la largeur
+  `carousel-vertical-front-height` de la hauteur (0,7 par défaut depuis le 2027-01-01, demande
+  « sur le carroussel vertical utilise 70% de la hauteur totale » ; 0,5 avant ; de 0,3 à 0,9) :
+  1200 × 1322 sous la barre du haut d'un écran portrait 1200 × 1920 (zone de travail de
+  1888 px ; la part est celle de la zone de travail, pour ne pas passer sous la barre). `carousel-front-scale` ne s'y applique pas (la largeur
   est déjà pleine).
 - **Miniatures** : les précédentes au-dessus, les suivantes au-dessous, comme le sens de
   `Super+O` (↑) et `Super+L` (↓). Trois étages de chaque côté : la voisine (la moitié de sa
   hauteur dépasse de la fenêtre de devant, comme les voisines du carrousel paysage),
   l'intermédiaire, le fond contre le bord de l'écran ; chaque étage est 0,62 fois le
   précédent et en montre 70 % au-delà de lui. Les échelles sont calculées pour que les trois
-  étages tiennent dans la place libre : 499, 309 et 192 px de large ici (voisine au plus 0,6).
+  étages tiennent dans la place libre : 214, 132 et 82 px de large à 0,7 (283 px de chaque
+  côté ; 499, 309 et 192 px à 0,5 ; voisine au plus 0,6).
   Ordre de remplissage : voisines (le dessous d'abord), intermédiaires, fond du bas, fond du
   haut ; **sept fenêtres au plus** sont dessinées (devant et six miniatures). À partir de 8,
   le fond du bas montre la **fenêtre générique** (trois points), qui tient lieu de la 3ᵉ
@@ -984,8 +1006,8 @@ et 1200 × 1920, `carousel-vertical-monitor` sur l'écran portrait, neuf fenêtr
 28. Les neuf fenêtres ouvertes sur l'écran portrait : devant sur toute la zone de travail en
     largeur (1134 × 944, dock de 66 px compris), centrée en hauteur ; trois miniatures
     au-dessus, deux au-dessous et la fenêtre générique au fond du bas, décalées vers la
-    droite. `Super+L` amène celle du dessous, `Super+O` celle du dessus, `Super+K` comme
-    `Super+O` ; `Super+J` met la fenêtre de devant sur toute la zone, `Super+L` puis
+    droite. `Super+L` amène celle du dessous, `Super+O` celle du dessus (`Super+K` comme
+    `Super+O` jusqu'au 2027-01-01) ; `Super+J` met la fenêtre de devant sur toute la zone, `Super+L` puis
     `Super+O` la retrouvent ainsi, `Super+J` la rend au cercle. `Super+I` met côte à côte la
     fenêtre de devant et la suivante (567 + 567 × 944). Envoyée vers l'écran paysage, la
     fenêtre de devant y entre dans le carrousel horizontal (1200 × 756, en bas) ; renvoyée,

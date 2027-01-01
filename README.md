@@ -136,7 +136,10 @@ split. Les flèches marchent aussi.
 | Bascule plein écran / position précédente | `Super + J` | — |
 | Activer / couper le carrousel | `Super + C` | — |
 
-Sur l'écran du carrousel, `Super + O` / `Super + L` font tourner le cercle, `Super + J`
+`O K L M` veulent dire haut, gauche, bas, droite partout, avec ou sans `Maj` et `Ctrl`.
+Sur l'écran d'un carrousel, `Super + O` / `Super + L` font tourner le cercle (il n'y a rien
+au-dessus ni au-dessous), `Super + K` / `Super + M` envoient la fenêtre de devant, ou son
+groupe, sur l'écran de gauche / de droite ; `Super + J`
 bascule plein écran ↔ cercle, `Super + I` / `Super + U` découpent la place de devant,
 `Super + Ctrl + O / K / L / M` y échangent deux fenêtres, et `Super + P` / `Super + Maj + P`
 font remonter / descendre la fenêtre de devant dans le cercle (voir [Carrousel](#carrousel)). Tous les raccourcis se changent
@@ -252,8 +255,7 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 | La suivante passe devant | `Super + L` (↓) |
 | La précédente passe devant | `Super + O` (↑) |
 | Plein écran ↔ cercle (fenêtre de devant) | `Super + J` |
-| Tourner aussi : comme `Super + O` | `Super + K` |
-| Sortir la fenêtre de devant vers l'écran voisin | `Super + ←` / `Super + M` (`Super + →`) |
+| Sortir la fenêtre de devant (ou son groupe) vers l'écran voisin | `Super + K` (`Super + ←`) / `Super + M` (`Super + →`) |
 | Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
 | Couper la zone de devant en gauche / droite (la suivante y entre) ; sur une fenêtre seule : jumeaux | `Super + I` |
 | Couper la zone de devant en haut / bas (la suivante y entre) | `Super + U` |
@@ -288,8 +290,9 @@ carrousel (`Super + C`).
 gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io/schemas \
   set org.gnome.shell.extensions.tillingz carousel-vertical-monitor 'DP-1'
 ```
-- **Devant** : sur toute la largeur de l'écran, centrée en hauteur, à la moitié de la hauteur
-  par défaut (`carousel-vertical-front-height`, de 0,3 à 0,9).
+- **Devant** : sur toute la largeur de l'écran, centrée en hauteur, à 70 % de la hauteur de la
+  zone de travail par défaut (`carousel-vertical-front-height`, de 0,3 à 0,9) ; les miniatures
+  tiennent dans les 15 % de chaque côté.
 - **Miniatures** : les précédentes au-dessus, les suivantes au-dessous (`Super + O` ↑,
   `Super + L` ↓), sur trois étages de chaque côté, de plus en plus petites vers les bords ; la
   voisine dépasse de la moitié de sa hauteur. Sept fenêtres au plus sont dessinées ; à partir
@@ -298,8 +301,8 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.gi
   par défaut ; 0 au milieu, négatif à gauche) : plus une miniature est petite, plus elle s'en
   approche.
 - Mêmes raccourcis et mêmes gestes que le carrousel (plein écran `Super + J`, jumeaux
-  `Super + I`, clic, bouton agrandir). `Super + ←` et `Super + → / M` passent d'un carrousel à
-  l'autre : la fenêtre entre, devant, dans le cercle de l'autre écran.
+  `Super + I`, clic, bouton agrandir). `Super + K / ←` et `Super + M / →` passent d'un
+  carrousel à l'autre : la fenêtre entre, devant, dans le cercle de l'autre écran.
 
 **Zones dans la place de devant** : elle se découpe comme un écran à zones, mais chaque
 coupure y fait entrer une fenêtre. `Super + I` coupe la zone de la fenêtre active en gauche /
@@ -313,7 +316,7 @@ les fenêtres de l'autre côté reviennent au cercle. Les séparateurs se dépla
 `Super + Ctrl + O / K / L / M` échange la fenêtre active avec celle de la zone voisine dans
 cette direction : les zones restent, les fenêtres changent de place. Il n'y a pas de raccourci
 pour uniformiser les zones de la place de devant (`Super + U` y coupe).
-`Super + ←` ou `Super + → / M` sur une fenêtre d'un groupe envoient **tout le groupe** sur
+`Super + K / ←` ou `Super + M / →` sur une fenêtre d'un groupe envoient **tout le groupe** sur
 l'écran voisin. Entre un écran paysage et un écran portrait, il pivote : les séparations
 verticales deviennent horizontales et l'inverse, aux mêmes proportions (la gauche passe en
 haut). Dans un carrousel, il entre devant ; sur un écran à zones, la zone visée se découpe
