@@ -21,7 +21,56 @@ export function distToInterval(v, lo, hi) {
     return 0;
 }
 
+export const DIRECTIONS = {
+    left: {axis: 'x', sign: -1},
+    right: {axis: 'x', sign: 1},
+    up: {axis: 'y', sign: -1},
+    down: {axis: 'y', sign: 1},
+};
+
 // Choisit parmi `candidates` ({rect, ...}) le plus proche de `src` dans la
+// direction `dir`. Un candidat n'est retenu que s'il est entièrement au-delà
+// du bord de `src` (à `tol` près). On classe par distance entre bords, puis
+// par distance perpendiculaire au point `ref` (le centre de la fenêtre).
+export function nearestInDirection(src, candidates, dir, ref, tol) {
+    const {axis, sign} = DIRECTIONS[dir];
+    const size = axis === 'x' ? 'width' : 'height';
+    const perp = axis === 'x' ? 'y' : 'x';
+    const perpSize = axis === 'x' ? 'height' : 'width';
+
+    let best = null;
+    let bestScore = null;
+    for (const c of candidates) {
+        const r = c.rect;
+        let edgeDist;
+        if (sign > 0)
+            edgeDist = r[axis] - (src[axis] + src[size]);
+        else
+            edgeDist = src[axis] - (r[axis] + r[size]);
+        if (edgeDist < -tol)
+            continue;
+        edgeDist = Math.max(0, edgeDist);
+        const perpDist = distToInterval(ref[perp], r[perp], r[perp] + r[perpSize]);
+        const centerDist = Math.abs(ref[perp] - center(r)[perp]);
+        const score = [edgeDist, perpDist, centerDist];
+        if (!bestScore || score[0] < bestScore[0] ||
+            (score[0] === bestScore[0] && (score[1] < bestScore[1] ||
+             (score[1] === bestScore[1] && score[2] < bestScore[2])))) {
+            best = c;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+// Indice, dans `rects`, du rectangle voisin de `rects[k]` dans la direction
+// `dir` (le plus proche, comme nearestInDirection), ou -1. Sert à
+// Super+Ctrl+O/K/L/M dans un groupe de la place de devant.
+export function neighborIndex(rects, k, dir, tol = 0) {
+    const src = rects[k];
+    const candidates = rects.map((rect, i) => ({rect, i})).filter(c => c.i !== k);
+    return nearestInDirection(src, candidates, dir, center(src), tol)?.i ?? -1;
+}
 
 // ------------------------------------------------------------------ dispositions
 //

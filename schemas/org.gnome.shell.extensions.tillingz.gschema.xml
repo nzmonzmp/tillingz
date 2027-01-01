@@ -65,6 +65,23 @@
     <key name="unsplit-horizontal" type="as">
       <default><![CDATA[['<Super><Shift>p', '<Super><Shift>u']]]></default>
       <summary>Retirer le séparateur horizontal le plus proche de la zone active ; dans un carrousel, les fenêtres de l'autre côté reviennent au cercle</summary>
+      <description>Dans un carrousel, la touche P de ce raccourci (Super+Maj+P) fait descendre la fenêtre de devant d'une place dans le cercle (comme carousel-swap-next) ; les autres touches (Super+Maj+U) y retirent la séparation.</description>
+    </key>
+    <key name="zone-swap-up" type="as">
+      <default><![CDATA[['<Super><Control>o']]]></default>
+      <summary>Dans un groupe de la place de devant d'un carrousel, échanger la fenêtre avec celle de la zone du haut ; ailleurs, fenêtre vers la zone du haut</summary>
+    </key>
+    <key name="zone-swap-left" type="as">
+      <default><![CDATA[['<Super><Control>k']]]></default>
+      <summary>Dans un groupe de la place de devant d'un carrousel, échanger la fenêtre avec celle de la zone de gauche ; ailleurs, fenêtre vers la zone de gauche</summary>
+    </key>
+    <key name="zone-swap-down" type="as">
+      <default><![CDATA[['<Super><Control>l']]]></default>
+      <summary>Dans un groupe de la place de devant d'un carrousel, échanger la fenêtre avec celle de la zone du bas ; ailleurs, fenêtre vers la zone du bas</summary>
+    </key>
+    <key name="zone-swap-right" type="as">
+      <default><![CDATA[['<Super><Control>m']]]></default>
+      <summary>Dans un groupe de la place de devant d'un carrousel, échanger la fenêtre avec celle de la zone de droite ; ailleurs, fenêtre vers la zone de droite</summary>
     </key>
     <key name="focus-up" type="as">
       <default><![CDATA[['<Super><Alt>o', '<Super><Alt>Up']]]></default>
@@ -100,7 +117,7 @@
     <key name="carousel-swap-next" type="as">
       <default><![CDATA[[]]]></default>
       <summary>Carrousel : la fenêtre de devant descend d'une place dans le cercle</summary>
-      <description>Elle échange sa place avec la suivante (à droite dans le carrousel paysage, au-dessous dans le vertical) et reste devant. Sans raccourci par défaut.</description>
+      <description>En plus de unsplit-horizontal par sa touche P (Super+Maj+P), qui fait de même quand la fenêtre active est dans un carrousel. Elle échange sa place avec la suivante (à droite dans le carrousel paysage, au-dessous dans le vertical) et reste devant ; un groupe de la place de devant descend d'un bloc.</description>
     </key>
     <key name="carousel-previous" type="as">
       <default><![CDATA[[]]]></default>

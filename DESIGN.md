@@ -255,7 +255,7 @@ doivent être des clés GSettings (`as`) modifiables.
 | `Super+Maj+flèches` | `move-to-monitor-*` | Pas touché |
 | `Super+Alt+flèches` | `org.gnome.desktop.wm.keybindings switch-to-workspace-left/right` (←/→), `org.gnome.shell.keybindings shift-overview-up/down` (↑/↓) | **Retirés par `install.sh`** : le focus de tillingz les utilise. Les espaces de travail restent sur `Super+PgPréc/PgSuiv` et `Ctrl+Alt+←/→` ; la vue d'ensemble garde `Super` et `Super+A`. |
 
-Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`, `Super+J`, `Super+K`, et `Super+L` depuis le déplacement du verrouillage. `Super+Y` affiche la grille.
+Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`, `Super+J`, `Super+K`, et `Super+L` depuis le déplacement du verrouillage. `Super+Y` affiche la grille. `Super+Ctrl+O/K/L/M` (échange dans un groupe du carrousel) et `Super+Maj+P` (hors de tillingz) sont libres aussi (lu le 2027-01-01 : `gsettings list-recursively`, raccourcis personnels, paintz, Solaar ; `Super+Ctrl` n'y sert qu'avec des chiffres).
 
 `install.sh` sauvegarde les valeurs d'origine dans `~/.config/tillingz/gsettings-backup`
 (il complète ce fichier sans l'écraser) avant de les changer, et `uninstall.sh` les
@@ -807,7 +807,8 @@ switch ».
   jumeaux, comme avant. Refusé si les fenêtres du groupe n'y tiendraient plus à leur taille
   minimale (comme `_splitZone`, 100 px au moins par zone).
 - **Retirer** : `Super+Maj+I` retire la séparation verticale la plus proche de la zone active,
-  `Super+Maj+U` (ou `Super+Maj+P`) l'horizontale ; le côté de la zone active s'étend sur toute
+  `Super+Maj+U` l'horizontale (`Super+Maj+P`, qui la retire sur un écran à zones, fait ici
+  l'échange avec la suivante) ; le côté de la zone active s'étend sur toute
   la place, et les fenêtres de l'autre côté reviennent au cercle, juste après le groupe (sur un
   écran à zones, elles vont dans la zone qui recouvre leur ancienne place : `collapseSplit`
   sert aux deux).
@@ -819,23 +820,43 @@ switch ».
   groupe** (un clone vivant par fenêtre, à sa place dans le cadre de la place de devant, réduit
   comme les autres aperçus), et un clic sur elle le ramène devant, sur sa dernière fenêtre
   active. `Super+J` le met entier sur toute la zone de travail, avec ses séparateurs.
-- **Remonter dans le cercle** : `Super+P` échange la fenêtre de devant (ou son groupe, d'un bloc)
-  avec la précédente : à gauche dans le carrousel paysage, au-dessus dans le vertical. Elle
-  reste devant ; c'est l'ordre du cercle qui change (`moveUnit`), pas une rotation. L'échange
-  inverse (avec la suivante) existe, `carousel-swap-next`, **sans raccourci par défaut** ;
-  `carousel-swap-previous` permet d'ajouter d'autres touches à `Super+P`.
+- **Remonter ou descendre dans le cercle** : `Super+P` échange la fenêtre de devant (ou son
+  groupe, d'un bloc) avec la précédente : à gauche dans le carrousel paysage, au-dessus dans le
+  vertical ; `Super+Maj+P` avec la suivante (choix de nzmonzmp, 2027-01-01, ci-dessous). Elle
+  reste devant ; c'est l'ordre du cercle qui change (`moveUnit`), pas une rotation.
+  `carousel-swap-previous` et `carousel-swap-next` (vides par défaut) permettent d'ajouter
+  d'autres touches à `Super+P` et `Super+Maj+P`.
+- **Échanger deux fenêtres du groupe** : `Super+Ctrl+O/K/L/M` (`zone-swap-*`) échange la
+  fenêtre active avec celle de la zone voisine dans cette direction (la plus proche, comme
+  `nearestInDirection` entre les zones d'écrans, partagée dans `zone-tree.js` avec
+  `neighborIndex`). L'arbre ne change pas, le cercle ne tourne pas, la fenêtre reste active.
+  Sans voisine, ou hors d'un groupe, rien ; refusé si l'une des deux fenêtres ne tiendrait
+  pas dans sa nouvelle zone à sa taille minimale (comme une coupure).
 - **Ce qui change pour les touches, et seulement sur l'écran d'un carrousel** : `Super+U`
   (uniformiser ailleurs) y coupe en haut / bas, `Super+P` (couper en haut / bas ailleurs) y
   fait l'échange, `Super+I` sur des jumeaux recoupe au lieu de séparer (`Super+Maj+I` les
   sépare). Les écrans à zones gardent leurs touches ; `Super+Maj+U`, libre (vérifié le
   2027-01-01 : ni GNOME, ni paintz, ni Solaar), y retire aussi une séparation horizontale, pour
-  que la paire U / Maj+U ait le même sens partout où elle agit. `Super+P` de GNOME
+  que la paire U / Maj+U ait le même sens partout où elle agit. **`Super+Maj+P` garde son
+  ancien usage sur les écrans à zones** (retirer l'horizontale, pendant de `Super+P` qui y
+  coupe en haut / bas) : les deux gestes sont portés par le même raccourci,
+  `unsplit-horizontal` (`['<Super><Shift>p', '<Super><Shift>u']`), et dans un carrousel la
+  touche P de l'événement fait l'échange, U le retrait (lue comme `Super+K`, `_eventKeyIs`).
+  Ainsi la paire P / Maj+P a partout des sens opposés (couper / retirer sur un écran,
+  remonter / descendre dans un carrousel), sans raccourci en double. `Super+Ctrl+O/K/L/M`
+  sur un écran à zones font comme `Super+O/K/L/M` (la fenêtre va dans la zone voisine) :
+  un même geste, « vers la zone voisine », partout où il y a des zones ; ces quatre
+  touches étaient libres (lu le 2027-01-01 : ni GNOME, ni le dock, ni paintz, qui prend
+  `Super+Alt`, ni Solaar). `Super+P` de GNOME
   (`switch-monitor`) est déjà retiré par `install.sh` ; sur la machine de l'utilisateur, la
   clé vaut `['XF86Display']` (lu le 2027-01-01, `gsettings get org.gnome.mutter.keybindings
   switch-monitor`) : rien d'autre à libérer.
-- **Pas repris** de l'ancien pavage : déplacer une fenêtre d'une zone à l'autre du groupe
-  (`Super+O/K/L/M` y font tourner le cercle ou changer d'écran), et uniformiser les zones du
-  groupe (`Super+U` y coupe). Le focus directionnel (`Super+Alt+O/K/L/M`) passe d'une
+- **Choix de nzmonzmp** (2027-01-01, « je suis tes reco ») : déplacer une fenêtre d'une zone à
+  l'autre par `Super+Ctrl+O/K/L/M`, et non par `Super+O/K/L/M`, qui gardent la rotation ;
+  l'échange avec la suivante sur `Super+Maj+P` ; **pas de raccourci pour uniformiser** les zones
+  du groupe (`Super+U` y coupe ; les séparateurs se règlent au clavier et à la souris) ; les
+  règles de placement de l'écran de droite inchangées (Firefox et Signal entrent devant dans
+  le carrousel vertical). Le focus directionnel (`Super+Alt+O/K/L/M`) passe d'une
   fenêtre du groupe à l'autre, comme entre des zones.
 
 **Critère d'acceptation** (vérifié le 2027-01-01 dans le Shell 46 sans écran, écrans virtuels
@@ -858,6 +879,22 @@ switch ».
     passent. Dans ce Shell, `Super+P` était pris par GNOME (réglages par défaut) : libéré dans
     ses réglages isolés, comme le fait `install.sh`. Non vérifiés : un vrai glisser à la souris
     (le redimensionnement y est simulé), un vrai écran, de vraies applications.
+
+30. Même Shell, cinq fenêtres GTK. Carrousel vertical : `Super+I` puis `Super+U` sur F5 donnent
+    F5 (haut gauche), F2 (bas gauche), F4 (droite). `Super+Ctrl+M` : F5 passe à droite, F4 en
+    haut à gauche ; `Super+Ctrl+K` les rend ; `Super+Ctrl+L` : F5 et F2 échangent ;
+    `Super+Ctrl+L` de nouveau ne fait rien (pas de voisine en bas) ; `Super+Ctrl+O` les rend.
+    F5 reste active, le cercle ne tourne pas. `Super+Maj+P` : le groupe descend d'une place
+    (ordre F1, F3, groupe → F1, groupe, F3 : en cercle, il passe après F1), une seconde fois il
+    revient ; `Super+P` le fait remonter ; `Super+Maj+U` retire l'horizontale (F2 revient au
+    cercle). Carrousel paysage : jumeaux F3 | F1, `Super+Ctrl+M` les inverse, `Super+Ctrl+K`
+    les rend, `Super+Maj+P` descend la paire. Écran portrait rendu aux zones
+    (`carousel-vertical-monitor` vide) : `Super+P` coupe en haut / bas, `Super+Maj+P` retire la
+    coupure, `Super+Maj+U` la dernière ; `Super+Ctrl+L` / `Super+Ctrl+O` envoient la fenêtre
+    dans la zone du bas / du haut, comme `Super+L` / `Super+O`. Désactiver puis réactiver :
+    aucune fenêtre cachée, journal sans erreur. `gjs -m tests/zone-tree.js` (zone voisine,
+    échange) et `gjs -m tests/carousel-geometry.js` passent. Non vérifiés : un vrai clavier
+    (touches envoyées par un clavier virtuel), un vrai écran, de vraies applications.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

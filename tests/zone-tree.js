@@ -9,7 +9,7 @@
 import System from 'system';
 
 import {ancestorSplit, cloneTree, collapseSplit, equalizeTree, fitTree, groupRects, leafOrder,
-    withNode} from '../zone-tree.js';
+    neighborIndex, withNode} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -47,7 +47,7 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
         r[2].x + r[2].width === 1790 && r[3].y + r[3].height === 1070 && r[1].y === 195, r);
 }
 
-// Séparateur retiré (Super+Maj+I, Super+Maj+P ou Super+Maj+U) : le côté de la
+// Séparateur retiré (Super+Maj+I, Super+Maj+U, ou Super+Maj+P hors carrousel) : le côté de la
 // zone active s'étend, l'autre côté disparaît (ses fenêtres reviennent au
 // cercle).
 {
@@ -84,6 +84,36 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
 {
     const t = equalizeTree(cut(cut({}, '', 'v', 0.7), 'b', 'v', 0.2));
     check('trois colonnes égales', t.ratio === 0.333 && t.b.ratio === 0.5, t);
+}
+
+// Zone voisine (Super+Ctrl+O/K/L/M dans un groupe) : une colonne à gauche
+// (a), deux rangées à droite (ba, bb), la rangée du haut recoupée (baa, bab).
+{
+    const t = cut(cut(cut({}, '', 'v'), 'b', 'h'), 'ba', 'v');
+    const paths = ['a', 'baa', 'bab', 'bb'];
+    const r = groupRects(t, paths, front, 10);
+    const at = (k, dir) => neighborIndex(r, k, dir, 22);
+    check('depuis a, → : baa (la plus proche, à sa hauteur, puis la plus haute)',
+        at(0, 'right') === 1, at(0, 'right'));
+    check('depuis baa, → : bab ; ↓ : bb ; ← : a ; ↑ : rien',
+        at(1, 'right') === 2 && at(1, 'down') === 3 && at(1, 'left') === 0 && at(1, 'up') === -1,
+        [at(1, 'right'), at(1, 'down'), at(1, 'left'), at(1, 'up')]);
+    check('depuis bb, ↑ : baa ou bab (au-dessus) ; ← : a ; → : rien',
+        [1, 2].includes(at(3, 'up')) && at(3, 'left') === 0 && at(3, 'right') === -1,
+        [at(3, 'up'), at(3, 'left'), at(3, 'right')]);
+    check('depuis a, ↑ et ↓ : rien (colonne seule)',
+        at(0, 'up') === -1 && at(0, 'down') === -1, null);
+    // Échanger a et bb : l'arbre ne change pas, seules les zones des fenêtres.
+    const swapped = [...paths];
+    [swapped[0], swapped[3]] = [swapped[3], swapped[0]];
+    const after = groupRects(t, swapped, front, 10);
+    check('après l\'échange, la fenêtre de a est en bas à droite et celle de bb à gauche',
+        same(after[0], r[3]) && same(after[3], r[0]), after);
+    // Jumeaux : ← / → échangent les deux, ↑ / ↓ ne font rien.
+    const twins = groupRects(cut({}, '', 'v'), ['a', 'b'], front, 10);
+    check('jumeaux : a → b, b ← a, a ↑ rien',
+        neighborIndex(twins, 0, 'right', 22) === 1 && neighborIndex(twins, 1, 'left', 22) === 0 &&
+        neighborIndex(twins, 0, 'up', 22) === -1, null);
 }
 
 if (failed) {

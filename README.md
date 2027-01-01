@@ -130,14 +130,16 @@ split. Les flèches marchent aussi.
 | Couper la zone en gauche / droite | `Super + I` | — |
 | Couper la zone en haut / bas | `Super + P` | — |
 | Retirer le séparateur vertical / horizontal le plus proche | `Super + Maj + I` / `Super + Maj + P` | `Super + Maj + U` (horizontal) |
+| Fenêtre vers la zone ↑ / ← / ↓ / → ; dans un groupe du carrousel, échange avec elle | `Super + Ctrl + O / K / L / M` | — |
 | Uniformiser les zones de l'écran | `Super + U` | — |
 | Focus vers la fenêtre ↑ / ← / ↓ / → | `Super + Alt + O / K / L / M` | `Super + Alt + ↑ / ← / ↓ / →` |
 | Bascule plein écran / position précédente | `Super + J` | — |
 | Activer / couper le carrousel | `Super + C` | — |
 
 Sur l'écran du carrousel, `Super + O` / `Super + L` font tourner le cercle, `Super + J`
-bascule plein écran ↔ cercle, `Super + I` / `Super + U` découpent la place de devant et
-`Super + P` fait remonter la fenêtre de devant dans le cercle (voir [Carrousel](#carrousel)). Tous les raccourcis se changent
+bascule plein écran ↔ cercle, `Super + I` / `Super + U` découpent la place de devant,
+`Super + Ctrl + O / K / L / M` y échangent deux fenêtres, et `Super + P` / `Super + Maj + P`
+font remonter / descendre la fenêtre de devant dans le cercle (voir [Carrousel](#carrousel)). Tous les raccourcis se changent
 dans les préférences.
 
 **Déplacer une fenêtre**
@@ -308,16 +310,21 @@ en tient à leur taille minimale. `Super + Maj + I` retire la séparation vertic
 proche de la zone active, `Super + Maj + U` l'horizontale : la zone active prend la place, et
 les fenêtres de l'autre côté reviennent au cercle. Les séparateurs se déplacent au clavier
 (`Super + Maj + O / K / L / M`) ou à la souris, en redimensionnant une fenêtre par ce bord.
+`Super + Ctrl + O / K / L / M` échange la fenêtre active avec celle de la zone voisine dans
+cette direction : les zones restent, les fenêtres changent de place. Il n'y a pas de raccourci
+pour uniformiser les zones de la place de devant (`Super + U` y coupe).
 Un groupe de fenêtres ainsi découpé est **un seul membre du cercle** : il tourne d'un bloc
 (`Super + O` / `Super + L`) et, ailleurs dans le cercle, c'est une miniature du groupe entier ;
 un clic sur elle le ramène devant. `Super + J` le met entier sur tout l'écran, et le rend. La
 place du premier séparateur de jumeaux est retenue (`carousel-split-ratio`) pour les suivants ;
 les groupes, eux, durent le temps de la session. Plusieurs groupes peuvent coexister.
 
-**Remonter une fenêtre dans le cercle** : `Super + P` échange la fenêtre de devant (ou son
-groupe) avec la précédente, à gauche dans le carrousel, au-dessus dans le carrousel vertical.
-Elle reste devant ; répété, elle remonte d'une place à chaque fois. L'échange avec la suivante
-existe sans raccourci (`carousel-swap-next`, à régler dans les préférences).
+**Remonter ou descendre une fenêtre dans le cercle** : `Super + P` échange la fenêtre de devant
+(ou son groupe) avec la précédente, à gauche dans le carrousel, au-dessus dans le carrousel
+vertical ; `Super + Maj + P` avec la suivante. Elle reste devant ; répété, elle avance d'une
+place à chaque fois. Sur un écran à zones, `Super + P` et `Super + Maj + P` gardent leur sens
+(couper en haut / bas, retirer la coupure horizontale). D'autres touches s'ajoutent dans les
+préférences (`carousel-swap-previous`, `carousel-swap-next`).
 
 **Fenêtres trop grandes et plein écran.** Seule la fenêtre de devant est montrée telle
 quelle ; les autres sont des aperçus vivants, réduits pour tenir entiers dans leur place,

@@ -16,9 +16,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Carousels} from './carousel.js';
-import {ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
-    distToInterval, dragSeparators, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
-    nodeArea, nodeAt, normalizePath, round3, treeLeaves, validTree, withNode}
+import {DIRECTIONS, ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
+    dragSeparators, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
+    nearestInDirection, nodeArea, nodeAt, normalizePath, round3, treeLeaves, validTree, withNode}
     from './zone-tree.js';
 
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
@@ -96,13 +96,6 @@ const LINE_FADE_MS = 300;
 // Couleur des lignes : le violet d'accent de GNOME (#9141ac).
 const LINE_COLOR = [145, 65, 172];
 
-const DIRECTIONS = {
-    left: {axis: 'x', sign: -1},
-    right: {axis: 'x', sign: 1},
-    up: {axis: 'y', sign: -1},
-    down: {axis: 'y', sign: 1},
-};
-
 // Direction → voisin d'un écran (get_monitor_neighbor_index).
 const MONITOR_DIRECTIONS = {
     left: Meta.DisplayDirection.LEFT,
@@ -166,40 +159,6 @@ const easeOutCubic = t => 1 - (1 - t) ** 3;
 // Nom d'application ou classe de fenêtre, comparé sans casse ni suffixe.
 function normName(v) {
     return String(v).toLowerCase().replace(/^wm_class:/, '').replace(/\.desktop$/, '');
-}
-
-// direction `dir`. Un candidat n'est retenu que s'il est entièrement au-delà
-// du bord de `src` (à `tol` près). On classe par distance entre bords, puis
-// par distance perpendiculaire au point `ref` (le centre de la fenêtre).
-function nearestInDirection(src, candidates, dir, ref, tol) {
-    const {axis, sign} = DIRECTIONS[dir];
-    const size = axis === 'x' ? 'width' : 'height';
-    const perp = axis === 'x' ? 'y' : 'x';
-    const perpSize = axis === 'x' ? 'height' : 'width';
-
-    let best = null;
-    let bestScore = null;
-    for (const c of candidates) {
-        const r = c.rect;
-        let edgeDist;
-        if (sign > 0)
-            edgeDist = r[axis] - (src[axis] + src[size]);
-        else
-            edgeDist = src[axis] - (r[axis] + r[size]);
-        if (edgeDist < -tol)
-            continue;
-        edgeDist = Math.max(0, edgeDist);
-        const perpDist = distToInterval(ref[perp], r[perp], r[perp] + r[perpSize]);
-        const centerDist = Math.abs(ref[perp] - center(r)[perp]);
-        const score = [edgeDist, perpDist, centerDist];
-        if (!bestScore || score[0] < bestScore[0] ||
-            (score[0] === bestScore[0] && (score[1] < bestScore[1] ||
-             (score[1] === bestScore[1] && score[2] < bestScore[2])))) {
-            best = c;
-            bestScore = score;
-        }
-    }
-    return best;
 }
 
 
@@ -363,6 +322,14 @@ export default class TillingzExtension extends Extension {
             'split-horizontal': () => this._splitZone('h'),
             'unsplit-vertical': () => this._unsplitZone('v'),
             'unsplit-horizontal': () => this._unsplitZone('h'),
+            // Super+Ctrl+O/K/L/M : dans un groupe de la place de devant,
+            // la fenêtre échange sa zone avec la voisine (choix de nzmonzmp,
+            // 2027-01-01) ; sur un écran à zones, elle va dans la zone
+            // voisine, comme Super+O/K/L/M.
+            'zone-swap-up': () => this._moveFocused('up'),
+            'zone-swap-left': () => this._moveFocused('left'),
+            'zone-swap-down': () => this._moveFocused('down'),
+            'zone-swap-right': () => this._moveFocused('right'),
             'focus-up': () => this._focusDirection('up'),
             'focus-left': () => this._focusDirection('left'),
             'focus-down': () => this._focusDirection('down'),
@@ -380,9 +347,9 @@ export default class TillingzExtension extends Extension {
                 this._carousel?.rotate(-1);
                 return false;
             },
-            // En plus de Super+P (split-horizontal, dans un carrousel) : la
-            // fenêtre de devant change de place dans le cercle (demande du
-            // 2027-01-01).
+            // En plus de Super+P (split-horizontal) et de Super+Maj+P
+            // (unsplit-horizontal), dans un carrousel : la fenêtre de devant
+            // change de place dans le cercle (demandes du 2027-01-01).
             'carousel-swap-previous': () => {
                 this._carousel?.swap(-1);
                 return false;
@@ -396,17 +363,27 @@ export default class TillingzExtension extends Extension {
         // découpent la place de devant (DESIGN.md, « Zones dans la place de
         // devant »), avec les touches choisies par nzmonzmp le 2027-01-01 :
         // Super+I / Super+Maj+I créent / retirent une séparation verticale,
-        // Super+U / Super+Maj+U une horizontale (Super+Maj+P aussi la
-        // retire) ; Super+Maj+O/K/L/M déplacent les séparateurs. Super+P y
-        // fait remonter la fenêtre de devant d'une place dans le cercle.
+        // Super+U / Super+Maj+U une horizontale ; Super+Maj+O/K/L/M déplacent
+        // les séparateurs, Super+Ctrl+O/K/L/M échangent deux fenêtres du
+        // groupe. Super+P / Super+Maj+P y font remonter / descendre la
+        // fenêtre de devant d'une place dans le cercle (choix de nzmonzmp,
+        // même jour). Super+Maj+P porte unsplit-horizontal, qu'il garde sur
+        // les écrans à zones (pendant de Super+P, qui y coupe en haut /
+        // bas) : dans un carrousel, la touche P fait l'échange, U retire.
         const gridOnly = new Set(['separator-up', 'separator-left', 'separator-down',
             'separator-right', 'ratio-reset', 'show-grid', 'split-vertical',
-            'split-horizontal', 'unsplit-vertical', 'unsplit-horizontal']);
+            'split-horizontal', 'unsplit-vertical', 'unsplit-horizontal',
+            'zone-swap-up', 'zone-swap-left', 'zone-swap-down', 'zone-swap-right']);
         const inCarousel = {
             'split-vertical': c => c.cut('v'),
             'split-horizontal': c => c.swap(-1),
             'unsplit-vertical': c => c.unsplit('v'),
-            'unsplit-horizontal': c => c.unsplit('h'),
+            'unsplit-horizontal': c => this._eventKeyIs(Clutter.KEY_p, Clutter.KEY_P)
+                ? c.swap(1) : c.unsplit('h'),
+            'zone-swap-up': c => c.swapZone('up'),
+            'zone-swap-left': c => c.swapZone('left'),
+            'zone-swap-down': c => c.swapZone('down'),
+            'zone-swap-right': c => c.swapZone('right'),
             'separator-up': c => c.moveSeparator('up'),
             'separator-left': c => c.moveSeparator('left'),
             'separator-down': c => c.moveSeparator('down'),
@@ -438,12 +415,17 @@ export default class TillingzExtension extends Extension {
     // raccourci ne reçoit pas la touche (move-left porte K et ←) : on la lit
     // dans l'événement en cours de traitement.
     _carouselKey() {
+        return this._eventKeyIs(Clutter.KEY_k, Clutter.KEY_K) &&
+            !!this._carousel?.inRing(global.display.focus_window);
+    }
+
+    // Vrai si la touche de l'événement en cours est l'une de `syms`.
+    _eventKeyIs(...syms) {
         let sym = 0;
         try {
             sym = Clutter.get_current_event()?.get_key_symbol?.() ?? 0;
         } catch {}
-        return (sym === Clutter.KEY_k || sym === Clutter.KEY_K) &&
-            !!this._carousel?.inRing(global.display.focus_window);
+        return syms.includes(sym);
     }
 
     // --------------------------------------------------------------- écrans

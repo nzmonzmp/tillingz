@@ -24,6 +24,10 @@ const SHORTCUTS = [
     ['split-horizontal', 'Couper la zone en haut / bas'],
     ['unsplit-vertical', 'Retirer le séparateur vertical le plus proche'],
     ['unsplit-horizontal', 'Retirer le séparateur horizontal le plus proche'],
+    ['zone-swap-up', 'Échanger avec la zone du haut (groupe d\'un carrousel ; ailleurs, vers la zone)'],
+    ['zone-swap-left', 'Échanger avec la zone de gauche (groupe d\'un carrousel ; ailleurs, vers la zone)'],
+    ['zone-swap-down', 'Échanger avec la zone du bas (groupe d\'un carrousel ; ailleurs, vers la zone)'],
+    ['zone-swap-right', 'Échanger avec la zone de droite (groupe d\'un carrousel ; ailleurs, vers la zone)'],
     ['focus-up', 'Focus sur la fenêtre du haut'],
     ['focus-left', 'Focus sur la fenêtre de gauche'],
     ['focus-down', 'Focus sur la fenêtre du bas'],
@@ -31,8 +35,8 @@ const SHORTCUTS = [
     ['carousel-toggle', 'Activer / couper le carrousel'],
     ['carousel-next', 'Carrousel : la suivante devant (en plus de Super+O)'],
     ['carousel-previous', 'Carrousel : la précédente devant (en plus de Super+L)'],
-    ['carousel-swap-previous', 'Carrousel : la fenêtre de devant remonte (échange avec la précédente)'],
-    ['carousel-swap-next', 'Carrousel : la fenêtre de devant descend (échange avec la suivante)'],
+    ['carousel-swap-previous', 'Carrousel : la fenêtre de devant remonte (en plus de Super+P)'],
+    ['carousel-swap-next', 'Carrousel : la fenêtre de devant descend (en plus de Super+Maj+P)'],
 ];
 
 // Écrans branchés, lus comme le fait l'extension sur l'interface D-Bus de

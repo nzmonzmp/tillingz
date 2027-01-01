@@ -21,7 +21,7 @@ import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
 import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree,
-    groupRects, leafOrder, nodeAt, withNode} from './zone-tree.js';
+    groupRects, leafOrder, neighborIndex, nodeAt, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -414,7 +414,7 @@ class Carousel {
         this._safeSync();
     }
 
-    // Super+Maj+I (`orient` 'v') / Super+Maj+U ou Super+Maj+P ('h') : le
+    // Super+Maj+I (`orient` 'v') / Super+Maj+U ('h') : le
     // séparateur de ce sens le plus proche de la zone de la fenêtre de devant
     // est retiré ; son côté s'étend sur toute la place, et les fenêtres de
     // l'autre côté reviennent au cercle, juste après le groupe. Un groupe
@@ -478,6 +478,33 @@ class Carousel {
         return true;
     }
 
+    // Super+Ctrl+O/K/L/M (zone-swap-*) : la fenêtre active d'un groupe
+    // échange sa zone avec celle de la zone voisine dans cette direction ;
+    // l'arbre ne change pas, le cercle ne tourne pas, elle reste active.
+    // Refusé si l'une des deux ne tiendrait pas dans sa nouvelle zone à sa
+    // taille minimale ; rien hors d'un groupe ni sans voisine.
+    swapZone(dir) {
+        const c = this._frontCell();
+        if (!c?.g)
+            return;
+        const {g, front} = c;
+        const k = g.indexOf(front);
+        const area = this._groupArea(g);
+        const gap = this._ext._settings.get_int('gap');
+        const rects = groupRects(g.tree, g.paths, area, gap, this._groupMins(g));
+        const j = neighborIndex(rects, k, dir, 2 * gap + 2);
+        if (j < 0)
+            return;
+        const paths = [...g.paths];
+        [paths[k], paths[j]] = [paths[j], paths[k]];
+        const trial = Object.assign([...g], {paths});
+        if (!fitTree(cloneTree(g.tree), '', area, this._groupMins(trial)))
+            return;
+        this._setGroup(g, g.tree, g.map((w, i) => ({win: w, path: paths[i]})));
+        g.focus = front;
+        this._safeSync();
+    }
+
     // Nouvel arbre du groupe, ajusté aux tailles minimales. Pour des
     // jumeaux (deux fenêtres, coupure verticale), la place du séparateur est
     // retenue (carousel-split-ratio) : les jumeaux suivants la reprennent.
@@ -496,8 +523,8 @@ class Carousel {
         return !!this._twinOf(global.display.focus_window);
     }
 
-    // Super+P (`step` -1 ; carousel-swap-previous) / carousel-swap-next (1,
-    // sans raccourci par défaut) : la fenêtre de devant (ou
+    // Super+P (`step` -1 ; carousel-swap-previous) / Super+Maj+P (1 ;
+    // carousel-swap-next) : la fenêtre de devant (ou
     // son groupe) échange sa place dans le cercle avec la précédente (à
     // gauche, ou au-dessus dans le carrousel vertical) ou la suivante, et
     // reste devant. Ce n'est pas une rotation.
@@ -1369,6 +1396,10 @@ export class Carousels {
 
     swap(step) {
         this._current()?.swap(step);
+    }
+
+    swapZone(dir) {
+        this._current()?.swapZone(dir);
     }
 
     // Fenêtre envoyée sur l'écran `index` (par défaut celui du carrousel
