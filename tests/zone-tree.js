@@ -8,7 +8,7 @@
 
 import System from 'system';
 
-import {ancestorSplit, cloneTree, collapseSplit, equalizeTree, fitTree, groupRects, leafOrder,
+import {ancestorSplit, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, groupRects, leafOrder,
     isPortrait, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
 
 let failed = 0;
@@ -137,6 +137,40 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
         a.y === 488 && a.height === 566 && b.y === 1054 && a.width === 1134, [a, b]);
     check('isPortrait : 1200 × 1920 oui, 1920 × 1080 non',
         isPortrait({width: 1200, height: 1920}) && !isPortrait({width: 1920, height: 1080}), null);
+}
+
+// Nouvelle coupure à côté d'autres de même sens : parts égales.
+{
+    // Jumeaux 0,6 | 0,4, puis la droite recoupée en gauche / droite : trois
+    // colonnes d'un tiers.
+    const t = cut(cut({}, '', 'v', 0.6), 'b', 'v');
+    check('imbriquée à droite : un tiers chacune',
+        equalizeRun(t, 'b') && t.ratio === 0.333 && t.b.ratio === 0.5, t);
+    const l = cut(cut({}, '', 'v', 0.6), 'a', 'v');
+    check('imbriquée à gauche : un tiers chacune',
+        equalizeRun(l, 'a') && l.ratio === 0.667 && l.a.ratio === 0.5, l);
+    const r = groupRects(t, ['a', 'ba', 'bb'], front);
+    check('trois colonnes de 560 px', r.every(x => Math.abs(x.width - 560) <= 1), r.map(x => x.width));
+    // Quatrième colonne, coupée depuis la première : un quart chacune.
+    const q = cut(t, 'a', 'v');
+    equalizeRun(q, 'a');
+    const rq = groupRects(q, leafOrder(q), front);
+    check('quatre colonnes de 420 px', rq.every(x => Math.abs(x.width - 420) <= 1), rq.map(x => x.width));
+    // Une colonne coupée en haut / bas compte pour une part, et garde sa coupure.
+    const m = cut(cut(cut({}, '', 'v', 0.7), 'b', 'h', 0.3), 'a', 'v');
+    equalizeRun(m, 'a');
+    check('colonne coupée en haut / bas : une part, coupure gardée',
+        m.ratio === 0.667 && m.a.ratio === 0.5 && m.b.ratio === 0.3, m);
+    // Coupure de l'autre sens, ou première coupure : rien ne change.
+    const x = cut(cut({}, '', 'v', 0.6), 'b', 'h', 0.5);
+    check('coupure de l\'autre sens : parts gardées', !equalizeRun(x, 'b') && x.ratio === 0.6, x);
+    const one = cut({}, '', 'v', 0.6);
+    check('première coupure : part gardée (jumeaux)', !equalizeRun(one, '') && one.ratio === 0.6, one);
+    // Des rangées hors de la suite (sous une coupure de l'autre sens) gardent leurs parts.
+    const h = cut(cut(cut({}, '', 'h', 0.8), 'a', 'v', 0.7), 'aa', 'v');
+    equalizeRun(h, 'aa');
+    check('suite sous une coupure de l\'autre sens : seule elle est égalisée',
+        h.ratio === 0.8 && h.a.ratio === 0.667 && h.a.a.ratio === 0.5, h);
 }
 
 if (failed) {

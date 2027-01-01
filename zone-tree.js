@@ -281,6 +281,39 @@ export function equalizeTree(tree) {
     return tree;
 }
 
+// Égalise la suite de séparateurs de même sens qui contient le nœud
+// `path` (demande du 2027-01-01 : « que je rajoute un split on met les
+// proportions egales ») : on remonte tant que le parent coupe dans le même
+// sens, puis chaque séparateur de cette suite partage sa place au prorata
+// du nombre de parts de chaque côté. Un sous-arbre coupé dans l'autre sens
+// compte pour une part et garde ses séparateurs. Trois colonnes donnent
+// ainsi un tiers chacune, que la nouvelle coupure soit imbriquée à gauche
+// ou à droite. Rien ne change si la suite n'a qu'un séparateur (la
+// coupure n'a pas de voisine de même sens) : renvoie faux. Modifie l'arbre.
+export function equalizeRun(tree, path) {
+    const node = nodeAt(tree, path);
+    if (isLeaf(node))
+        return false;
+    const o = node.split;
+    let top = path;
+    while (top.length && nodeAt(tree, top.slice(0, -1))?.split === o)
+        top = top.slice(0, -1);
+    const parts = n => isLeaf(n) || n.split !== o ? 1 : parts(n.a) + parts(n.b);
+    const root = nodeAt(tree, top);
+    if (parts(root) < 3)
+        return false;
+    const walk = n => {
+        if (isLeaf(n) || n.split !== o)
+            return;
+        const pa = parts(n.a);
+        n.ratio = round3(pa / (pa + parts(n.b)));
+        walk(n.a);
+        walk(n.b);
+    };
+    walk(root);
+    return true;
+}
+
 // Retire le séparateur `nodePath` en gardant son côté `keep` ('a' ou 'b'),
 // qui s'étend sur toute sa place (Super+Maj+I / Super+Maj+P). Renvoie
 // {tree, remap} : `tree` est un nouvel arbre ; `remap(p)` donne le nouveau

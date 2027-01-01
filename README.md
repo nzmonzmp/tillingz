@@ -103,7 +103,9 @@ Le sens de cette première coupure se choisit écran par écran dans les préfé
 Chaque zone peut ensuite être **recoupée** : `Super+I` coupe la zone de la fenêtre active
 en gauche / droite, `Super+P` en haut / bas. Par exemple, sur un écran GAUCHE | DROITE,
 `Super+P` depuis DROITE donne trois zones : GAUCHE, et DROITE coupée en haut / bas. La
-fenêtre active va dans la première moitié (gauche ou haut). Une zone n'est pas recoupée si
+fenêtre active va dans la première moitié (gauche ou haut). Une coupure ajoutée à côté
+d'autres de même sens leur donne des parts égales : trois zones côte à côte font un tiers
+chacune. Une zone n'est pas recoupée si
 les fenêtres de l'écran n'y tiendraient plus à leur taille minimale connue (100 px pour une
 fenêtre dont on ne connaît pas la taille minimale) ; les séparateurs voisins bougent au
 besoin pour leur faire de la place.
@@ -309,7 +311,8 @@ coupure y fait entrer une fenêtre. `Super + I` coupe la zone de la fenêtre act
 droite, `Super + U` en haut / bas : elle garde la gauche (ou le haut), et la suivante du cercle
 qui est seule prend l'autre moitié. Sur une fenêtre seule, `Super + I` fait des **jumeaux**
 côte à côte ; on peut continuer à couper, dans les deux sens, avec autant de fenêtres qu'il
-en tient à leur taille minimale. `Super + Maj + I` retire la séparation verticale la plus
+en tient à leur taille minimale ; les zones côte à côte (ou l'une sous l'autre) se partagent
+alors la place à parts égales. `Super + Maj + I` retire la séparation verticale la plus
 proche de la zone active, `Super + Maj + U` l'horizontale : la zone active prend la place, et
 les fenêtres de l'autre côté reviennent au cercle. Les séparateurs se déplacent au clavier
 (`Super + Maj + O / K / L / M`) ou à la souris, en redimensionnant une fenêtre par ce bord.

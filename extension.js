@@ -17,7 +17,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Carousels} from './carousel.js';
 import {DIRECTIONS, ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
-    dragSeparators, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
+    dragSeparators, equalizeRun, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
     isPortrait, nearestInDirection, nodeArea, nodeAt, normalizePath, rotateTree, round3, treeLeaves, validTree, withNode}
     from './zone-tree.js';
 
@@ -819,6 +819,8 @@ export default class TillingzExtension extends Extension {
     _splitZone(orient) {
         const {mon, ws, tree, path} = this._activeZone();
         const split = withNode(tree, path, {split: orient, ratio: 0.5, a: {}, b: {}});
+        // Parts égales avec les coupures voisines de même sens.
+        equalizeRun(split, path);
         if (!fitTree(cloneTree(split), '', mon.workArea, this._zoneMins(mon, split, ws)))
             return;
         this._saveLayout(mon, split, ws);

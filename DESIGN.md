@@ -867,6 +867,16 @@ switch ».
   carrousel, il n'y a pas de déplacement vers la gauche ou la droite : `Super+O/L` y font
   tourner le cercle, et le groupe tourne déjà d'un bloc. Une fenêtre d'un
   écran à zones part seule, comme avant (ses zones ne sont pas un groupe).
+- **Parts égales à chaque coupure** (demande du 2027-01-01, mot pour mot : « que je rajoute
+  un split on met les proportions egales ») : une coupure (`Super+I` / `Super+U` dans la place
+  de devant, `Super+I` / `Super+P` sur un écran à zones) ajoutée à côté d'autres coupures de
+  même sens égalise toute la suite (`equalizeRun`) : trois colonnes font un tiers chacune,
+  quatre un quart, que la nouvelle soit imbriquée à gauche ou à droite. Un sous-arbre coupé
+  dans l'autre sens compte pour une part et garde ses coupures ; les autres suites ne
+  bougent pas (ce n'est pas `Super+U` des écrans à zones, qui égalise tout l'écran). Une
+  première coupure, sans voisine de même sens, garde sa part (`carousel-split-ratio` pour
+  des jumeaux, 0,5 ailleurs). Sur un écran à zones, c'est la disposition enregistrée qui est
+  égalisée : avec `focus-ratio`, la zone active reste agrandie par-dessus.
 - **Directions O / K / L / M** (demande du 2027-01-01, mot pour mot : « super + oklm doit
   correspondre a haut gauche bas droite. super+k depuis l'ecran de droite deplace sur
   gauche ») : partout, `O` = haut, `K` = gauche, `L` = bas, `M` = droite, avec `Super`,
@@ -942,6 +952,13 @@ switch ».
     côte. Dans ce Shell, l'écran portrait est à gauche (l'inverse de poseidon) : c'est donc
     `Super+K` qui y mène. Journal sans erreur ; `gjs -m tests/carousel-geometry.js`
     (défaut 0,7) passe.
+
+33. Même Shell. Carrousel paysage : `Super+I` sur F3 donne F3 | F2 (840 + 840) ; `Super+I`
+    sur F2 donne trois colonnes de 559, 561 et 560 px (avant : 840, 420, 420). Écran portrait
+    rendu aux zones (`focus-ratio` à 0) : `Super+P` donne trois rangées égales (630, 630,
+    629 px) ; `Super+I` deux fois dans la rangée du haut, trois colonnes de 400 px.
+    Désactiver puis réactiver : journal sans erreur. `gjs -m tests/zone-tree.js` (suites
+    égalisées, imbriquées à gauche ou à droite, sous-arbres de l'autre sens) passe.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

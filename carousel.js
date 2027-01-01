@@ -21,7 +21,7 @@ import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
 import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree,
-    groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, withNode} from './zone-tree.js';
+    equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -397,6 +397,9 @@ class Carousel {
         const ratio = !c.g && orient === 'v'
             ? this._settings.get_double('carousel-split-ratio') : 0.5;
         const tree = withNode(cloneTree(g.tree), c.path, {split: orient, ratio, a: {}, b: {}});
+        // Parts égales avec les coupures voisines de même sens (une
+        // première coupure garde carousel-split-ratio ou 0,5).
+        equalizeRun(tree, c.path);
         const cells = g.map((x, k) => ({win: x, path: g.paths[k] === c.path ? `${c.path}a` : g.paths[k]}));
         cells.push({win: w, path: `${c.path}b`});
         const trial = Object.assign(cells.map(x => x.win), {paths: cells.map(x => x.path)});
