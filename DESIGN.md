@@ -851,6 +851,23 @@ switch ».
   (`switch-monitor`) est déjà retiré par `install.sh` ; sur la machine de l'utilisateur, la
   clé vaut `['XF86Display']` (lu le 2027-01-01, `gsettings get org.gnome.mutter.keybindings
   switch-monitor`) : rien d'autre à libérer.
+- **Envoyer un groupe sur un autre écran** (demande du 2027-01-01, mot pour mot : « quand on
+  deplace une fenetre super+m ... qui a des separateurs on depace tout, les sepparateur
+  verticaux deviennet horizintaux et vice versa », puis « super+m deplace une fenetre vers la
+  droite ») : `Super+M` / `Super+→` et `Super+←`, qui font quitter le carrousel, emmènent
+  **tout le groupe** de la fenêtre active (avant : elle partait seule, et sa zone disparaissait
+  du groupe). Si l'un des deux écrans est paysage et l'autre portrait (zone de travail plus
+  haute que large), l'arbre **pivote** (`rotateTree`) : chaque séparation verticale devient
+  horizontale et l'inverse, avec la même part ; gauche devient haut, droite devient bas, et
+  l'aller-retour rend l'arbre de départ. Dans un carrousel, le groupe entre devant, entier ;
+  ses fenêtres ont deux secondes pour changer d'écran (sous Wayland, le changement attend
+  l'application) avant que le groupe ne perde celles qui ne sont pas arrivées. Sur un écran à
+  zones, l'arbre du groupe **remplace la zone visée**, qui se découpe comme le groupe, chaque
+  fenêtre dans sa zone ; les fenêtres déjà dans cette zone vont dans sa première sous-zone, et
+  les séparateurs cèdent aux tailles minimales comme après une coupure. Dans un même
+  carrousel, il n'y a pas de déplacement vers la gauche ou la droite : `Super+O/L` (et
+  `Super+K`) y font tourner le cercle, et le groupe tourne déjà d'un bloc. Une fenêtre d'un
+  écran à zones part seule, comme avant (ses zones ne sont pas un groupe).
 - **Choix de nzmonzmp** (2027-01-01, « je suis tes reco ») : déplacer une fenêtre d'une zone à
   l'autre par `Super+Ctrl+O/K/L/M`, et non par `Super+O/K/L/M`, qui gardent la rotation ;
   l'échange avec la suivante sur `Super+Maj+P` ; **pas de raccourci pour uniformiser** les zones
@@ -895,6 +912,17 @@ switch ».
     aucune fenêtre cachée, journal sans erreur. `gjs -m tests/zone-tree.js` (zone voisine,
     échange) et `gjs -m tests/carousel-geometry.js` passent. Non vérifiés : un vrai clavier
     (touches envoyées par un clavier virtuel), un vrai écran, de vraies applications.
+
+31. Même Shell. Dans le carrousel paysage, groupe F3 (haut gauche), F2 (bas gauche), F1
+    (droite), séparation verticale à 0,55. `Super+←` (appelé directement : dans ce Shell, la
+    touche fléchée du clavier virtuel n'arrive pas) : les trois fenêtres passent ensemble dans
+    le carrousel vertical, devant, arbre pivoté (horizontale à 0,55 : F3 | F2 en haut, 519 px
+    sur 944, F1 en bas). `Super+M` (tapé) : le groupe revient, arbre identique au départ.
+    Écran portrait rendu aux zones : `Super+←` depuis le carrousel paysage remplace sa zone du
+    haut par l'arbre pivoté (F3 `aaa`, F2 `aab`, F1 `ab`). Désactiver puis réactiver : aucune
+    fenêtre cachée, journal sans erreur. `gjs -m tests/zone-tree.js` (rotation de l'arbre)
+    passe. Non vérifiés : un vrai écran, de vraies applications (Firefox peut tarder plus de
+    deux secondes à changer d'écran).
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

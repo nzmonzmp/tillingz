@@ -18,7 +18,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Carousels} from './carousel.js';
 import {DIRECTIONS, ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
     dragSeparators, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
-    nearestInDirection, nodeArea, nodeAt, normalizePath, round3, treeLeaves, validTree, withNode}
+    isPortrait, nearestInDirection, nodeArea, nodeAt, normalizePath, rotateTree, round3, treeLeaves, validTree, withNode}
     from './zone-tree.js';
 
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
@@ -2374,8 +2374,10 @@ export default class TillingzExtension extends Extension {
 
     // Fenêtre du carrousel : ↓ (Super+L) fait passer la suivante devant, ↑
     // (Super+O) la précédente (sens inversé à la demande de l'utilisateur,
-    // 2026-12-29) ; ← → l'envoient dans la zone la plus proche de l'écran
-    // voisin dans cette direction, où elle quitte le cercle.
+    // 2026-12-29) ; ← → (Super+← / Super+M) l'envoient dans la zone la
+    // plus proche de l'écran voisin dans cette direction, où elle quitte le
+    // cercle. Une fenêtre d'un groupe y part avec tout son groupe
+    // (_moveGroup).
     _moveCarousel(win, dir) {
         if (dir === 'up' || dir === 'down') {
             this._carousel.rotate(dir === 'up' ? -1 : 1);
@@ -2387,9 +2389,40 @@ export default class TillingzExtension extends Extension {
         const candidates = this._allZones().filter(z => z.mon.index !== index);
         const target = nearestInDirection(mon.workArea, candidates, dir,
             center(win.get_frame_rect()), tol);
-        if (target)
+        const grp = target ? this._carousel.takeGroup(win) : null;
+        if (grp)
+            this._moveGroup(grp, mon, target);
+        else if (target)
             this._placeZone(win, target.mon, target.path);
         return target ? undefined : false;
+    }
+
+    // Groupe de la place de devant envoyé vers la zone `target` d'un autre
+    // écran (demande du 2027-01-01 : « on déplace tout, les séparateurs
+    // verticaux deviennent horizontaux et vice versa ») : toutes ses
+    // fenêtres partent, et son arbre est pivoté (rotateTree, mêmes parts)
+    // si l'un des écrans est paysage et l'autre portrait. Dans un
+    // carrousel, le groupe entre devant, entier. Sur un écran à zones, son
+    // arbre remplace la zone visée, qui se découpe comme le groupe, chaque
+    // fenêtre dans sa zone ; les fenêtres déjà dans cette zone vont dans sa
+    // première sous-zone (gauche ou haut), et les séparateurs cèdent aux
+    // tailles minimales comme après une coupure.
+    _moveGroup(grp, from, target) {
+        const rotate = isPortrait(from.workArea) !== isPortrait(target.mon.workArea);
+        if (this._carousel.owns(target.mon.index)) {
+            this._carousel.adoptGroup(grp, target.mon.index, rotate);
+            return;
+        }
+        const mon = target.mon;
+        const ws = this._wsOf(grp.focus);
+        const tree = this._layout(mon, ws);
+        const p = normalizePath(tree, target.path);
+        const sub = rotate ? rotateTree(grp.tree) : cloneTree(grp.tree);
+        const newTree = withNode(tree, p, sub);
+        grp.wins.forEach((w, k) => this._track(w, mon.connector, p + grp.paths[k]));
+        if (!this._saveLayout(mon, newTree, ws))
+            this._reapplyAll();
+        grp.focus.activate(global.get_current_time());
     }
 
     // Une fenêtre en plein écran (un jeu, une vidéo) ne passe pas par la

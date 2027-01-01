@@ -325,6 +325,19 @@ export function dragSeparators(tree, path, area, gap, g, f, tol = 0) {
     return any;
 }
 
+// Arbre pivoté, pour une place qui passe d'un écran paysage à un écran
+// portrait ou l'inverse (un groupe envoyé par Super+M / Super+←) : chaque
+// séparation verticale devient horizontale et l'inverse, avec la même part
+// (`ratio`) ; gauche devient haut, droite devient bas. Les chemins des
+// zones ne changent pas, et pivoter deux fois rend l'arbre de départ.
+export function rotateTree(n) {
+    return isLeaf(n) ? {} : {split: n.split === 'v' ? 'h' : 'v', ratio: n.ratio,
+        a: rotateTree(n.a), b: rotateTree(n.b)};
+}
+
+// Vrai si la zone de travail `wa` est plus haute que large.
+export const isPortrait = wa => wa.height > wa.width;
+
 // Chemins des zones de l'arbre, dans l'ordre de lecture (gauche avant
 // droite, haut avant bas).
 export function leafOrder(tree) {

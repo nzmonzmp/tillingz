@@ -298,8 +298,8 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.gi
   par défaut ; 0 au milieu, négatif à gauche) : plus une miniature est petite, plus elle s'en
   approche.
 - Mêmes raccourcis et mêmes gestes que le carrousel (plein écran `Super + J`, jumeaux
-  `Super + I`, clic, bouton agrandir). `Super + ← / →` passent d'un carrousel à l'autre : la
-  fenêtre entre, devant, dans le cercle de l'autre écran.
+  `Super + I`, clic, bouton agrandir). `Super + ←` et `Super + → / M` passent d'un carrousel à
+  l'autre : la fenêtre entre, devant, dans le cercle de l'autre écran.
 
 **Zones dans la place de devant** : elle se découpe comme un écran à zones, mais chaque
 coupure y fait entrer une fenêtre. `Super + I` coupe la zone de la fenêtre active en gauche /
@@ -313,6 +313,11 @@ les fenêtres de l'autre côté reviennent au cercle. Les séparateurs se dépla
 `Super + Ctrl + O / K / L / M` échange la fenêtre active avec celle de la zone voisine dans
 cette direction : les zones restent, les fenêtres changent de place. Il n'y a pas de raccourci
 pour uniformiser les zones de la place de devant (`Super + U` y coupe).
+`Super + ←` ou `Super + → / M` sur une fenêtre d'un groupe envoient **tout le groupe** sur
+l'écran voisin. Entre un écran paysage et un écran portrait, il pivote : les séparations
+verticales deviennent horizontales et l'inverse, aux mêmes proportions (la gauche passe en
+haut). Dans un carrousel, il entre devant ; sur un écran à zones, la zone visée se découpe
+comme le groupe, une fenêtre par zone.
 Un groupe de fenêtres ainsi découpé est **un seul membre du cercle** : il tourne d'un bloc
 (`Super + O` / `Super + L`) et, ailleurs dans le cercle, c'est une miniature du groupe entier ;
 un clic sur elle le ramène devant. `Super + J` le met entier sur tout l'écran, et le rend. La

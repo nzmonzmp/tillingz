@@ -137,7 +137,7 @@ export function ringUnits(members, twins = []) {
     return units;
 }
 
-// Échange de places dans le cercle (Super+Ctrl+O / Super+Ctrl+L) : dans
+// Échange de places dans le cercle (Super+P / Super+Maj+P) : dans
 // l'ordre `order` (toutes les fenêtres du carrousel), les fenêtres du membre
 // `unit` passent juste avant (`before` vrai) ou juste après celles du membre
 // `ref`. Le cercle étant refermé sur lui-même, cela échange `unit` avec sa

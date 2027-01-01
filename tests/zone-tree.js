@@ -9,7 +9,7 @@
 import System from 'system';
 
 import {ancestorSplit, cloneTree, collapseSplit, equalizeTree, fitTree, groupRects, leafOrder,
-    neighborIndex, withNode} from '../zone-tree.js';
+    isPortrait, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -114,6 +114,29 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
     check('jumeaux : a → b, b ← a, a ↑ rien',
         neighborIndex(twins, 0, 'right', 22) === 1 && neighborIndex(twins, 1, 'left', 22) === 0 &&
         neighborIndex(twins, 0, 'up', 22) === -1, null);
+}
+
+// Groupe envoyé d'un écran paysage à un écran portrait (Super+M / Super+←) :
+// l'arbre pivote, avec les mêmes parts.
+{
+    const t = cut(cut(cut({}, '', 'v', 0.6), 'b', 'h', 0.3), 'ba', 'v', 0.25);
+    const r = rotateTree(t);
+    check('chaque séparation change de sens, mêmes parts',
+        same(r, {split: 'h', ratio: 0.6, a: {}, b: {split: 'v', ratio: 0.3,
+            a: {split: 'h', ratio: 0.25, a: {}, b: {}}, b: {}}}), r);
+    check('pivoter deux fois rend l\'arbre de départ', same(rotateTree(r), t), null);
+    check('l\'arbre donné ne change pas', t.split === 'v' && t.b.split === 'h', t);
+    check('une zone seule reste une zone', same(rotateTree({}), {}), null);
+    check('mêmes chemins, même ordre de lecture',
+        leafOrder(r).join(',') === leafOrder(t).join(','), leafOrder(r));
+    // Jumeaux 0,6 | 0,4 dans la place de devant paysage (1680 × 895), puis
+    // dans celle du carrousel vertical (1134 × 944) : haut 0,6, bas 0,4.
+    const portrait = {x: 0, y: 488, width: 1134, height: 944};
+    const [a, b] = groupRects(rotateTree(cut({}, '', 'v', 0.6)), ['a', 'b'], portrait);
+    check('jumeaux pivotés : la gauche en haut (60 %), la droite en bas',
+        a.y === 488 && a.height === 566 && b.y === 1054 && a.width === 1134, [a, b]);
+    check('isPortrait : 1200 × 1920 oui, 1920 × 1080 non',
+        isPortrait({width: 1200, height: 1920}) && !isPortrait({width: 1920, height: 1080}), null);
 }
 
 if (failed) {

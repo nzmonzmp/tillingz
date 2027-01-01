@@ -21,7 +21,7 @@ import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
 import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree,
-    groupRects, leafOrder, neighborIndex, nodeAt, withNode} from './zone-tree.js';
+    groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -33,6 +33,9 @@ const ASK_GIVE_UP_US = 5e6;
 // Après un changement d'écrans (µs), les fenêtres qui arrivent dans le
 // cercle n'y sont pas retenues par la mémoire des fenêtres.
 const MONITORS_SETTLE_US = 3e6;
+// Délai (µs) laissé aux fenêtres d'un groupe envoyé depuis un autre écran
+// pour y arriver, avant que le groupe ne perde celles qui n'y sont pas.
+const ARRIVE_US = 2e6;
 
 // Taille minimale (px) d'une zone de la place de devant, comme ZONE_FLOOR_PX
 // des zones d'un écran.
@@ -584,9 +587,49 @@ class Carousel {
     // Fenêtre envoyée sur l'écran du carrousel (par un raccourci de
     // déplacement ou la mémoire des fenêtres) : elle passe devant.
     adopt(win) {
-        const index = this.monitorIndex();
-        if (index < 0)
+        if (this.monitorIndex() < 0)
             return;
+        this._bring(win);
+        win.activate(global.get_current_time());
+        this.queueSync();
+    }
+
+    // Groupe `grp` ({wins, paths, tree, focus}, rendu par takeGroup de
+    // l'autre carrousel) envoyé ici par Super+M / Super+← : ses fenêtres
+    // entrent ensemble dans le cercle, devant, toujours groupées, avec leur
+    // arbre pivoté si `rotate` (écran paysage ↔ portrait).
+    adoptGroup(grp, rotate) {
+        if (this.monitorIndex() < 0)
+            return;
+        grp.wins.forEach(w => this._bring(w));
+        const tree = rotate ? rotateTree(grp.tree) : cloneTree(grp.tree);
+        const g = [];
+        this._setGroup(g, tree, grp.wins.map((w, k) => ({win: w, path: grp.paths[k]})));
+        g.focus = grp.focus;
+        g.arriving = GLib.get_monotonic_time() + ARRIVE_US;
+        this._twins.push(g);
+        const ws = global.workspace_manager.get_active_workspace();
+        this._order = this._order.filter(w => !g.includes(w));
+        const at = this._order.indexOf(this._lastFront.get(ws));
+        this._order.splice(at < 0 ? this._order.length : at + 1, 0, ...g);
+        grp.focus.activate(global.get_current_time());
+        this.queueSync();
+    }
+
+    // Groupe de la fenêtre `win`, retiré de ce carrousel pour partir
+    // ailleurs : {wins, paths, tree, focus}, ou null hors d'un groupe.
+    takeGroup(win) {
+        const g = this._twinOf(win);
+        if (!g)
+            return null;
+        this._twins = this._twins.filter(p => p !== g);
+        this._fullSet.delete(g);
+        return {wins: [...g], paths: [...g.paths], tree: cloneTree(g.tree), focus: win};
+    }
+
+    // Fenêtre amenée sur l'écran de ce carrousel, sans l'activer.
+    _bring(win) {
+        const index = this.monitorIndex();
         if (this._ext._tracked?.has(win)) {
             this._carrySlot(win);
             this._ext._untrack(win);
@@ -605,8 +648,6 @@ class Carousel {
             if (win.get_monitor() !== index)
                 win.move_to_monitor(index);
         }
-        win.activate(global.get_current_time());
-        this.queueSync();
     }
 
     queueSync() {
@@ -703,9 +744,16 @@ class Carousel {
         const wa = ext._monitor(index).workArea;
         // Groupes : une fenêtre y reste tant qu'elle est dans le cercle (sur
         // un autre espace de travail aussi) et hors du plein écran.
+        // Un groupe qui arrive d'un autre écran (adoptGroup) attend ses
+        // fenêtres : sous Wayland, elles ne changent d'écran qu'une fois le
+        // nouveau cadre accepté par l'application.
+        const now = GLib.get_monotonic_time();
         for (const g of [...this._twins]) {
+            if (g.arriving && (now > g.arriving || g.every(w => this._inRing(w))))
+                delete g.arriving;
             for (const w of [...g]) {
-                if (!w.get_compositor_private() || !this._inRing(w) || w.is_fullscreen())
+                const away = !this._inRing(w) && !g.arriving;
+                if (!w.get_compositor_private() || away || w.is_fullscreen())
                     this._dropFromGroup(w);
             }
         }
@@ -1406,6 +1454,14 @@ export class Carousels {
     // paysage) : elle entre dans son cercle, devant.
     adopt(win, index = this.main.monitorIndex()) {
         this.at(index)?.adopt(win);
+    }
+
+    adoptGroup(grp, index, rotate) {
+        this.at(index)?.adoptGroup(grp, rotate);
+    }
+
+    takeGroup(win) {
+        return this.of(win)?.takeGroup(win) ?? null;
     }
 
     queueSync() {
