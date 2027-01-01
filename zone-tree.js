@@ -1,0 +1,296 @@
+// SPDX-FileCopyrightText: 2026 nzmonzmp
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Arbre des zones, sans dépendance à GNOME : testable seul
+// (`gjs -m tests/zone-tree.js`). Il sert aux zones des écrans (extension.js)
+// et aux groupes de la place de devant des carrousels (carousel.js).
+// Voir DESIGN.md, « Séparateurs multiples » et « Zones dans la place de devant ».
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+export function center(r) {
+    return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+}
+
+// Distance d'un point à un intervalle [lo, hi] (0 s'il est dedans).
+export function distToInterval(v, lo, hi) {
+    if (v < lo)
+        return lo - v;
+    if (v > hi)
+        return v - hi;
+    return 0;
+}
+
+// Choisit parmi `candidates` ({rect, ...}) le plus proche de `src` dans la
+
+// ------------------------------------------------------------------ dispositions
+//
+// La disposition d'un écran est un arbre binaire. Un nœud interne est un
+// séparateur {split: 'v' | 'h', ratio, a, b} : 'v' coupe en gauche (a) /
+// droite (b), 'h' en haut (a) / bas (b), et `ratio` est la part de `a`. Une
+// feuille ({}) est une zone. Une zone est désignée par son chemin depuis la
+// racine, fait de 'a' et de 'b' ('' si l'écran n'a aucun séparateur).
+
+export const isLeaf = n => !n || !n.split;
+
+export function cloneTree(n) {
+    return isLeaf(n) ? {} : {split: n.split, ratio: n.ratio, a: cloneTree(n.a), b: cloneTree(n.b)};
+}
+
+export function validTree(n, depth = 0) {
+    if (!n || typeof n !== 'object' || Array.isArray(n) || depth > 12)
+        return false;
+    if (!n.split)
+        return true;
+    return (n.split === 'v' || n.split === 'h') && typeof n.ratio === 'number' &&
+        validTree(n.a, depth + 1) && validTree(n.b, depth + 1);
+}
+
+export function nodeAt(tree, path) {
+    let n = tree;
+    for (const c of path) {
+        if (isLeaf(n))
+            return null;
+        n = n[c];
+    }
+    return n;
+}
+
+// Arbre où le nœud `path` est remplacé par `node`.
+export function withNode(tree, path, node) {
+    if (path === '')
+        return node;
+    const parent = nodeAt(tree, path.slice(0, -1));
+    parent[path.at(-1)] = node;
+    return tree;
+}
+
+// Chemin de zone valide le plus proche de `path` : la zone qui le contient
+// si des séparateurs ont été retirés, sa première sous-zone si la zone a été
+// coupée depuis.
+export function normalizePath(tree, path) {
+    let n = tree;
+    let out = '';
+    for (const c of path ?? '') {
+        if (isLeaf(n) || (c !== 'a' && c !== 'b'))
+            break;
+        n = n[c];
+        out += c;
+    }
+    while (!isLeaf(n)) {
+        n = n.a;
+        out += 'a';
+    }
+    return out;
+}
+
+export function splitArea(node, area) {
+    const [pos, size] = node.split === 'v' ? ['x', 'width'] : ['y', 'height'];
+    const s = area[pos] + Math.round(area[size] * node.ratio);
+    const a = {...area};
+    const b = {...area};
+    a[size] = s - area[pos];
+    b[pos] = s;
+    b[size] = area[pos] + area[size] - s;
+    return [a, b];
+}
+
+// Zones de l'arbre : [{path, raw}], `raw` étant le rectangle sans espaces.
+export function treeLeaves(node, area, path = '', out = []) {
+    if (isLeaf(node)) {
+        out.push({path, raw: area});
+    } else {
+        const [a, b] = splitArea(node, area);
+        treeLeaves(node.a, a, `${path}a`, out);
+        treeLeaves(node.b, b, `${path}b`, out);
+    }
+    return out;
+}
+
+// Rectangle (sans espaces) du nœud `path`.
+export function nodeArea(tree, path, area) {
+    let n = tree;
+    let r = area;
+    for (const c of path) {
+        const [a, b] = splitArea(n, r);
+        r = c === 'a' ? a : b;
+        n = n[c];
+    }
+    return r;
+}
+
+// Séparateur d'orientation `orient` le plus proche au-dessus de la zone
+// `path` (et dont la zone est du côté `side`, si donné), ou null.
+export function ancestorSplit(tree, path, orient, side = null) {
+    for (let i = path.length - 1; i >= 0; i--) {
+        const p = path.slice(0, i);
+        const n = nodeAt(tree, p);
+        if (n?.split === orient && (side === null || path[i] === side))
+            return p;
+    }
+    return null;
+}
+
+export function containsPoint(r, p) {
+    return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
+}
+
+// Distance d'un point à un rectangle, puis à son centre (pour départager).
+export function pointScore(r, p) {
+    const c = center(r);
+    return [
+        distToInterval(p.x, r.x, r.x + r.width) + distToInterval(p.y, r.y, r.y + r.height),
+        Math.abs(p.x - c.x) + Math.abs(p.y - c.y),
+    ];
+}
+
+export function closestTo(items, p, rectOfItem) {
+    let best = null;
+    let bestScore = null;
+    for (const item of items) {
+        const score = pointScore(rectOfItem(item), p);
+        if (!bestScore || score[0] < bestScore[0] ||
+            (score[0] === bestScore[0] && score[1] < bestScore[1])) {
+            best = item;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+export function leafAt(tree, area, p) {
+    const leaves = treeLeaves(tree, area);
+    return (leaves.find(l => containsPoint(l.raw, p)) ?? closestTo(leaves, p, l => l.raw)).path;
+}
+
+// Retire l'espace entre les fenêtres : `gap` au bord de la zone de travail,
+// la moitié de chaque côté d'un séparateur.
+export function insetRect(raw, wa, gap) {
+    const x1 = raw.x === wa.x ? raw.x + gap : raw.x + Math.ceil(gap / 2);
+    const y1 = raw.y === wa.y ? raw.y + gap : raw.y + Math.ceil(gap / 2);
+    const right = raw.x + raw.width;
+    const bottom = raw.y + raw.height;
+    const x2 = right === wa.x + wa.width ? right - gap : right - Math.floor(gap / 2);
+    const y2 = bottom === wa.y + wa.height ? bottom - gap : bottom - Math.floor(gap / 2);
+    return {x: x1, y: y1, width: Math.max(1, x2 - x1), height: Math.max(1, y2 - y1)};
+}
+
+export const round3 = v => Math.round(v * 1000) / 1000;
+
+// Taille minimale du nœud `node` (chemin `path`) selon l'axe `size`, d'après
+// celle de chaque zone (`mins` : chemin → {width, height}).
+export function nodeNeed(node, path, mins, size) {
+    if (isLeaf(node))
+        return mins.get(path)[size];
+    const a = nodeNeed(node.a, `${path}a`, mins, size);
+    const b = nodeNeed(node.b, `${path}b`, mins, size);
+    return node.split === (size === 'width' ? 'v' : 'h') ? a + b : Math.max(a, b);
+}
+
+// Ajuste les séparateurs de l'arbre, de la racine vers les zones, pour que
+// chaque zone ait au moins sa taille minimale. Un séparateur ne bouge que
+// s'il le faut, et le moins possible. Renvoie faux si la place manque (les
+// séparateurs partagent alors au prorata des besoins).
+export function fitTree(node, path, area, mins) {
+    if (isLeaf(node))
+        return area.width >= mins.get(path).width && area.height >= mins.get(path).height;
+    const size = node.split === 'v' ? 'width' : 'height';
+    const total = area[size];
+    const na = nodeNeed(node.a, `${path}a`, mins, size);
+    const nb = nodeNeed(node.b, `${path}b`, mins, size);
+    const lo = Math.ceil(na / total * 1000) / 1000;
+    const hi = Math.floor((total - nb) / total * 1000) / 1000;
+    const room = lo <= hi;
+    node.ratio = room ? clamp(node.ratio, lo, hi) : round3(na / (na + nb));
+    const [a, b] = splitArea(node, area);
+    const okA = fitTree(node.a, `${path}a`, a, mins);
+    const okB = fitTree(node.b, `${path}b`, b, mins);
+    return room && okA && okB;
+}
+
+// Uniformise l'arbre (Super+U) : chaque séparateur partage sa place au
+// prorata du nombre de colonnes (ou de rangées) de chaque côté, pour que
+// les zones d'une même rangée aient la même largeur et celles d'une même
+// colonne la même hauteur. Modifie l'arbre et le renvoie.
+export function equalizeTree(tree) {
+    const span = (n, o) => {
+        if (isLeaf(n))
+            return 1;
+        return n.split === o
+            ? span(n.a, o) + span(n.b, o)
+            : Math.max(span(n.a, o), span(n.b, o));
+    };
+    const equalize = n => {
+        if (isLeaf(n))
+            return;
+        const sa = span(n.a, n.split);
+        n.ratio = round3(sa / (sa + span(n.b, n.split)));
+        equalize(n.a);
+        equalize(n.b);
+    };
+    equalize(tree);
+    return tree;
+}
+
+// Retire le séparateur `nodePath` en gardant son côté `keep` ('a' ou 'b'),
+// qui s'étend sur toute sa place (Super+Maj+I / Super+Maj+P). Renvoie
+// {tree, remap} : `tree` est un nouvel arbre ; `remap(p)` donne le nouveau
+// chemin de la zone `p`, inchangé hors du séparateur, ou null pour une zone
+// de l'autre côté, qui disparaît (à l'appelant de dire où vont ses fenêtres).
+export function collapseSplit(tree, nodePath, keep) {
+    const out = withNode(cloneTree(tree), nodePath, cloneTree(nodeAt(tree, nodePath)[keep]));
+    const n = nodePath.length;
+    const remap = p => {
+        if (typeof p !== 'string' || p.length <= n || !p.startsWith(nodePath))
+            return p;
+        return p[n] === keep ? nodePath + p.slice(n + 1) : null;
+    };
+    return {tree: out, remap};
+}
+
+// Déplace dans `tree` les séparateurs des bords de la zone `path` qu'une
+// fenêtre, de cadre `g` au départ, a bougés (cadre `f`), pour un arbre posé
+// sur `area`. Un bord ne compte pour bougé qu'au-delà de `tol` px. Renvoie
+// vrai si un séparateur a bougé.
+export function dragSeparators(tree, path, area, gap, g, f, tol = 0) {
+    const moved = (p, q) => Math.abs(p - q) > tol;
+    // [axe, taille, sens du séparateur, côté de la zone, bord bougé, position]
+    const edges = [
+        ['x', 'width', 'v', 'a', moved(f.x + f.width, g.x + g.width), f.x + f.width + Math.floor(gap / 2)],
+        ['x', 'width', 'v', 'b', moved(f.x, g.x), f.x - Math.ceil(gap / 2)],
+        ['y', 'height', 'h', 'a', moved(f.y + f.height, g.y + g.height), f.y + f.height + Math.floor(gap / 2)],
+        ['y', 'height', 'h', 'b', moved(f.y, g.y), f.y - Math.ceil(gap / 2)],
+    ];
+    let any = false;
+    for (const [pos, size, orient, side, changed, at] of edges) {
+        if (!changed)
+            continue;
+        const nodePath = ancestorSplit(tree, path, orient, side);
+        if (nodePath === null)
+            continue;
+        const node = nodeAt(tree, nodePath);
+        const r = nodeArea(tree, nodePath, area);
+        any = true;
+        node.ratio = round3(clamp((at - r[pos]) / r[size], 0.001, 0.999));
+    }
+    return any;
+}
+
+// Chemins des zones de l'arbre, dans l'ordre de lecture (gauche avant
+// droite, haut avant bas).
+export function leafOrder(tree) {
+    return treeLeaves(tree, {x: 0, y: 0, width: 1000, height: 1000}).map(l => l.path);
+}
+
+// Rectangles des zones `paths` d'un arbre posé sur `area` (la place de
+// devant d'un carrousel), dans le même ordre : espace `gap` entier contre le
+// bord de `area`, moitié de chaque côté d'un séparateur ; les séparateurs
+// cèdent aux tailles minimales (`mins`, chemin → {width, height}, comme
+// fitTree), sans que l'arbre donné change.
+export function groupRects(tree, paths, area, gap = 0, mins = null) {
+    const t = cloneTree(tree);
+    if (mins)
+        fitTree(t, '', area, mins);
+    const leaves = treeLeaves(t, area);
+    return paths.map(p => insetRect(leaves.find(l => l.path === p)?.raw ?? area, area, gap));
+}

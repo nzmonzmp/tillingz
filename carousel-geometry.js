@@ -119,43 +119,6 @@ export function carouselGeometry(wa, frontWidth, heightRatio, neighborWidth, n, 
     return {front, vanish, slots, more};
 }
 
-// Jumeaux du carrousel : deux fenêtres côte à côte dans le rectangle `wa`
-// (la place de devant), de part et d'autre d'un séparateur vertical placé à
-// `ratio` de la largeur (borné de 0,1 à 0,9). `gap` comme pour les zones :
-// entier contre le bord du rectangle, moitié de chaque côté du
-// séparateur. Renvoie {left, right, cut}, cut étant l'abscisse du séparateur.
-export function splitGeometry(wa, ratio, gap = 0) {
-    const g = Math.max(0, gap);
-    const cut = Math.round(wa.x + wa.width * clamp(ratio, 0.1, 0.9));
-    const y = wa.y + g, height = wa.height - 2 * g;
-    return {
-        cut,
-        left: {x: wa.x + g, y, width: cut - Math.floor(g / 2) - wa.x - g, height},
-        right: {x: cut + Math.ceil(g / 2), y,
-            width: wa.x + wa.width - g - cut - Math.ceil(g / 2), height},
-    };
-}
-
-// Part du séparateur déduite d'un cadre redimensionné à la souris :
-// fenêtre de gauche (`side` 0) dont le bord droit a bougé, ou de droite
-// (`side` 1) dont le bord gauche a bougé. null si ce n'est pas le bord du
-// séparateur qui a bougé (fenêtre déplacée, ou redimensionnée par un autre
-// bord). Arrondie au millième, bornée de 0,1 à 0,9.
-export function splitRatioFrom(wa, gap, side, placed, frame) {
-    const g = Math.max(0, gap);
-    const near = (a, b) => Math.abs(a - b) <= 1;
-    if (near(frame.width, placed.width))
-        return null;
-    let cut;
-    if (side === 0 && near(frame.x, placed.x))
-        cut = frame.x + frame.width + Math.floor(g / 2);
-    else if (side === 1 && near(frame.x + frame.width, placed.x + placed.width))
-        cut = frame.x - Math.ceil(g / 2);
-    else
-        return null;
-    return Math.round(clamp((cut - wa.x) / wa.width, 0.1, 0.9) * 1000) / 1000;
-}
-
 // Membres du cercle : les fenêtres `members` dans l'ordre du cercle, des
 // jumeaux (`twins`, paires [gauche, droite]) regroupés en un seul membre,
 // à la place du premier des deux, dans l'ordre de la paire. Une paire dont
@@ -172,6 +135,23 @@ export function ringUnits(members, twins = []) {
         units.push(unit);
     }
     return units;
+}
+
+// Échange de places dans le cercle (Super+Ctrl+O / Super+Ctrl+L) : dans
+// l'ordre `order` (toutes les fenêtres du carrousel), les fenêtres du membre
+// `unit` passent juste avant (`before` vrai) ou juste après celles du membre
+// `ref`. Le cercle étant refermé sur lui-même, cela échange `unit` avec sa
+// voisine `ref`, y compris du premier au dernier. Renvoie un nouvel ordre.
+export function moveUnit(order, unit, ref, before) {
+    if (unit === ref || unit.some(w => ref.includes(w)))
+        return [...order];
+    const out = order.filter(w => !unit.includes(w));
+    const at = out.map((w, i) => ref.includes(w) ? i : -1).filter(i => i >= 0);
+    if (!at.length)
+        return [...order];
+    out.splice(before ? Math.min(...at) : Math.max(...at) + 1, 0,
+        ...order.filter(w => unit.includes(w)));
+    return out;
 }
 
 // Carrousel vertical (écran portrait) : la fenêtre de devant sur toute la

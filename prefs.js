@@ -31,6 +31,8 @@ const SHORTCUTS = [
     ['carousel-toggle', 'Activer / couper le carrousel'],
     ['carousel-next', 'Carrousel : la suivante devant (en plus de Super+O)'],
     ['carousel-previous', 'Carrousel : la précédente devant (en plus de Super+L)'],
+    ['carousel-swap-previous', 'Carrousel : la fenêtre de devant remonte (échange avec la précédente)'],
+    ['carousel-swap-next', 'Carrousel : la fenêtre de devant descend (échange avec la suivante)'],
 ];
 
 // Écrans branchés, lus comme le fait l'extension sur l'interface D-Bus de

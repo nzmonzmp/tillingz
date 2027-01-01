@@ -9,8 +9,14 @@
 
 import System from 'system';
 
-import {carouselGeometry, ringUnits, splitGeometry, splitRatioFrom, verticalGeometry}
-    from '../carousel-geometry.js';
+import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from '../carousel-geometry.js';
+import {dragSeparators, groupRects} from '../zone-tree.js';
+
+// Jumeaux : un groupe de deux zones, coupure verticale à `ratio`.
+const twins = (area, ratio, gap = 0) => {
+    const [left, right] = groupRects({split: 'v', ratio, a: {}, b: {}}, ['a', 'b'], area, gap);
+    return {left, right};
+};
 
 const wa = {x: 0, y: 0, width: 1920, height: 1080};
 let failed = 0;
@@ -80,29 +86,30 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
         small.front.height === 756, small.front);
 }
 
-// Vue à deux fenêtres : séparateur vertical à `ratio`, `gap` comme les zones.
+// Jumeaux (groupe de deux zones) : séparateur vertical à `ratio`, `gap`
+// comme les zones ; mêmes cadres que l'ancienne splitGeometry.
 {
-    const s = splitGeometry(wa, 0.5);
+    const s = twins(wa, 0.5);
     check('deux moitiés sans espace', JSON.stringify(s.left) ===
         JSON.stringify({x: 0, y: 0, width: 960, height: 1080}) &&
         JSON.stringify(s.right) === JSON.stringify({x: 960, y: 0, width: 960, height: 1080}), s);
-    const g = splitGeometry({x: 100, y: 30, width: 1920, height: 1050}, 0.6, 10);
+    const g = twins({x: 100, y: 30, width: 1920, height: 1050}, 0.6, 10);
     check('espace : 10 au bord, 5 + 5 au séparateur',
-        g.cut === 1252 && g.left.x === 110 && g.left.x + g.left.width === 1247 &&
+        g.left.x === 110 && g.left.x + g.left.width === 1247 &&
         g.right.x === 1257 && g.right.x + g.right.width === 2010 && g.left.y === 40 &&
         g.left.height === 1030, g);
-    check('part bornée à 0,1 – 0,9', splitGeometry(wa, 0.99).cut === 1728 &&
-        splitGeometry(wa, 0).cut === 192, [splitGeometry(wa, 0.99).cut, splitGeometry(wa, 0).cut]);
     // Redimensionnement à la souris par le bord du séparateur.
     const L = s.left, R = s.right;
+    const drag = (path, placed, frame) => {
+        const t = {split: 'v', ratio: 0.5, a: {}, b: {}};
+        return dragSeparators(t, path, wa, 0, placed, frame, 1) ? t.ratio : null;
+    };
     check('gauche élargie à droite : le séparateur suit',
-        splitRatioFrom(wa, 0, 0, L, {...L, width: 1152}) === 0.6, null);
+        drag('a', L, {...L, width: 1152}) === 0.6, null);
     check('droite élargie à gauche : le séparateur suit',
-        splitRatioFrom(wa, 0, 1, R, {...R, x: 768, width: 1152}) === 0.4, null);
-    check('fenêtre déplacée sans changer de taille : rien',
-        splitRatioFrom(wa, 0, 0, L, {...L, x: 40}) === null, null);
+        drag('b', R, {...R, x: 768, width: 1152}) === 0.4, null);
     check('gauche redimensionnée par son bord gauche : rien',
-        splitRatioFrom(wa, 0, 0, L, {...L, x: 100, width: 860}) === null, null);
+        drag('a', L, {...L, x: 100, width: 860}) === null, null);
 }
 
 // Jumeaux : un seul membre du cercle, à la place du premier des deux.
@@ -120,10 +127,30 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
         j(ringUnits(['a', 'b'], [['b', 'z']])) === 'a b', null);
     // Les jumeaux dans la place de devant agrandie (1680 × 895, en bas).
     const g = carouselGeometry(wa, 1200, 0.7, 0.36, 4, 1.4);
-    const t = splitGeometry(g.front, 0.5);
+    const t = twins(g.front, 0.5);
     check('jumeaux dans la place de devant : 840 + 840 × 895',
         t.left.x === 120 && t.left.width === 840 && t.right.x === 960 &&
         t.right.x + t.right.width === 1800 && t.left.y === g.front.y && t.left.height === 895, t);
+}
+
+// Échange de places (Super+Ctrl+O / Super+Ctrl+L) : la fenêtre de devant
+// (ou son groupe) passe avant la précédente, ou après la suivante.
+{
+    const o = ['a', 'b', 'c', 'd', 'e'];
+    check('c remonte : a c b d e', moveUnit(o, ['c'], ['b'], true).join(' ') === 'a c b d e',
+        moveUnit(o, ['c'], ['b'], true));
+    check('c descend : a b d c e', moveUnit(o, ['c'], ['d'], false).join(' ') === 'a b d c e',
+        moveUnit(o, ['c'], ['d'], false));
+    // Cercle refermé : a remonte après e (sa précédente) ; vu du cercle, a
+    // est entre d et e.
+    check('a remonte au bout du cercle : b c d a e',
+        moveUnit(o, ['a'], ['e'], true).join(' ') === 'b c d a e', moveUnit(o, ['a'], ['e'], true));
+    check('un groupe remonte d\'un bloc : a c+d b e',
+        moveUnit(o, ['c', 'd'], ['b'], true).join(' ') === 'a c d b e', null);
+    check('échange avec un groupe : c passe avant a+b',
+        moveUnit(o, ['c'], ['a', 'b'], true).join(' ') === 'c a b d e', null);
+    check('une fenêtre hors du cercle (autre espace) garde sa place',
+        moveUnit(['a', 'x', 'b', 'c'], ['c'], ['b'], true).join(' ') === 'a x c b', null);
 }
 
 // Carrousel vertical : écran portrait 1200 × 1920 à droite de l'écran

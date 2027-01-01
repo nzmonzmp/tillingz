@@ -129,14 +129,15 @@ split. Les flèches marchent aussi.
 | Séparateur vers ↑ / ← / ↓ / → | `Super + Maj + O / K / L / M` | — |
 | Couper la zone en gauche / droite | `Super + I` | — |
 | Couper la zone en haut / bas | `Super + P` | — |
-| Retirer le séparateur vertical / horizontal le plus proche | `Super + Maj + I` / `Super + Maj + P` | — |
+| Retirer le séparateur vertical / horizontal le plus proche | `Super + Maj + I` / `Super + Maj + P` | `Super + Maj + U` (horizontal) |
 | Uniformiser les zones de l'écran | `Super + U` | — |
 | Focus vers la fenêtre ↑ / ← / ↓ / → | `Super + Alt + O / K / L / M` | `Super + Alt + ↑ / ← / ↓ / →` |
 | Bascule plein écran / position précédente | `Super + J` | — |
 | Activer / couper le carrousel | `Super + C` | — |
 
-Sur l'écran du carrousel, `Super + O` / `Super + L` font tourner le cercle et `Super + J`
-bascule plein écran ↔ cercle (voir [Carrousel](#carrousel)). Tous les raccourcis se changent
+Sur l'écran du carrousel, `Super + O` / `Super + L` font tourner le cercle, `Super + J`
+bascule plein écran ↔ cercle, `Super + I` / `Super + U` découpent la place de devant et
+`Super + P` fait remonter la fenêtre de devant dans le cercle (voir [Carrousel](#carrousel)). Tous les raccourcis se changent
 dans les préférences.
 
 **Déplacer une fenêtre**
@@ -252,8 +253,11 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 | Tourner aussi : comme `Super + O` | `Super + K` |
 | Sortir la fenêtre de devant vers l'écran voisin | `Super + ←` / `Super + M` (`Super + →`) |
 | Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
-| Jumeaux : la fenêtre de devant et la suivante côte à côte ↔ séparées | `Super + I` (`Super + Maj + I` les sépare) |
-| Déplacer le séparateur des jumeaux | `Super + Maj + K` / `Super + Maj + M` ; `Super + U` au milieu |
+| Couper la zone de devant en gauche / droite (la suivante y entre) ; sur une fenêtre seule : jumeaux | `Super + I` |
+| Couper la zone de devant en haut / bas (la suivante y entre) | `Super + U` |
+| Retirer la séparation verticale / horizontale la plus proche | `Super + Maj + I` / `Super + Maj + U` (ou `Super + Maj + P`) |
+| Déplacer un séparateur de la place de devant | `Super + Maj + K / M` (vertical), `Super + Maj + O / L` (horizontal) |
+| Remonter la fenêtre de devant d'une place (échange avec la précédente) | `Super + P` |
 | Activer / couper le carrousel | `Super + C` |
 
 Ce sont les raccourcis habituels de tillingz, qui changent de sens sur cet écran sans
@@ -295,15 +299,25 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.gi
   `Super + I`, clic, bouton agrandir). `Super + ← / →` passent d'un carrousel à l'autre : la
   fenêtre entre, devant, dans le cercle de l'autre écran.
 
-**Jumeaux** : `Super + I`, qui coupe une zone en gauche / droite ailleurs, soude sur cet écran
-la fenêtre de devant et la suivante du cercle : côte à côte dans la place de devant, séparées
-par un séparateur vertical, elles sont un seul membre du cercle, qui continue de tourner
-autour (`Super + O` / `Super + L`). Ailleurs dans le cercle, elles sont une miniature des deux
-côte à côte. Le séparateur se déplace au clavier comme celui des zones, ou à la souris en
-redimensionnant l'une des deux par ce bord ; sa place est retenue (`carousel-split-ratio`).
-`Super + I` sur des jumeaux devant les sépare. `Super + J` les met tous deux sur tout l'écran,
-côte à côte (le cercle caché), et les rend. Plusieurs paires peuvent coexister. `Super + I` revient au
-cercle.
+**Zones dans la place de devant** : elle se découpe comme un écran à zones, mais chaque
+coupure y fait entrer une fenêtre. `Super + I` coupe la zone de la fenêtre active en gauche /
+droite, `Super + U` en haut / bas : elle garde la gauche (ou le haut), et la suivante du cercle
+qui est seule prend l'autre moitié. Sur une fenêtre seule, `Super + I` fait des **jumeaux**
+côte à côte ; on peut continuer à couper, dans les deux sens, avec autant de fenêtres qu'il
+en tient à leur taille minimale. `Super + Maj + I` retire la séparation verticale la plus
+proche de la zone active, `Super + Maj + U` l'horizontale : la zone active prend la place, et
+les fenêtres de l'autre côté reviennent au cercle. Les séparateurs se déplacent au clavier
+(`Super + Maj + O / K / L / M`) ou à la souris, en redimensionnant une fenêtre par ce bord.
+Un groupe de fenêtres ainsi découpé est **un seul membre du cercle** : il tourne d'un bloc
+(`Super + O` / `Super + L`) et, ailleurs dans le cercle, c'est une miniature du groupe entier ;
+un clic sur elle le ramène devant. `Super + J` le met entier sur tout l'écran, et le rend. La
+place du premier séparateur de jumeaux est retenue (`carousel-split-ratio`) pour les suivants ;
+les groupes, eux, durent le temps de la session. Plusieurs groupes peuvent coexister.
+
+**Remonter une fenêtre dans le cercle** : `Super + P` échange la fenêtre de devant (ou son
+groupe) avec la précédente, à gauche dans le carrousel, au-dessus dans le carrousel vertical.
+Elle reste devant ; répété, elle remonte d'une place à chaque fois. L'échange avec la suivante
+existe sans raccourci (`carousel-swap-next`, à régler dans les préférences).
 
 **Fenêtres trop grandes et plein écran.** Seule la fenêtre de devant est montrée telle
 quelle ; les autres sont des aperçus vivants, réduits pour tenir entiers dans leur place,
@@ -504,13 +518,14 @@ dans un GNOME Shell sans écran, sans toucher à la session en cours, sont dans
 | `metadata.json`, `extension.js` | l'extension (module ESM, GNOME 46 à 50) |
 | `carousel.js` | les carrousels (paysage et vertical) |
 | `carousel-geometry.js` | leur géométrie, sans GNOME (`gjs -m tests/carousel-geometry.js`) |
+| `zone-tree.js` | l'arbre des zones, pour les écrans et la place de devant, sans GNOME (`gjs -m tests/zone-tree.js`) |
 | `prefs.js` | fenêtre de préférences (libadwaita) |
 | `schemas/…gschema.xml` | réglages et raccourcis |
 | `install.sh`, `uninstall.sh` | installation, raccourcis en conflit, restauration |
 
 ## Licence
 
-- **Code** (`extension.js`, `carousel.js`, `prefs.js`, `schemas/`, `install.sh`, `uninstall.sh`,
+- **Code** (`extension.js`, `carousel.js`, `carousel-geometry.js`, `zone-tree.js`, `prefs.js`, `schemas/`, `install.sh`, `uninstall.sh`,
   `metadata.json`) : [GNU GPL version 2 ou ultérieure](LICENSE) (`GPL-2.0-or-later`), comme
   GNOME Shell.
 - **Documentation** (`README.md`, `DESIGN.md`) : [Creative Commons Attribution - Partage dans

@@ -264,7 +264,7 @@ restaure.
 ### Séparateurs multiples (ajout ultérieur)
 
 Chaque zone peut être recoupée : `Super+I` en gauche / droite, `Super+P` en haut / bas ;
-`Super+Maj+I` / `Super+Maj+P` retirent le séparateur vertical / horizontal le plus proche
+`Super+Maj+I` / `Super+Maj+P` (ou `Super+Maj+U`, ajouté le 2027-01-01) retirent le séparateur vertical / horizontal le plus proche
 de la zone active (la zone active s'étend sur toute la place du séparateur retiré). La remise
 à 50 % devient « uniformiser » sur `Super+U` : chaque séparateur de l'écran partage sa place
 au prorata du nombre de colonnes (ou de rangées) de chaque côté, pour des zones de même
@@ -635,24 +635,28 @@ dynamique ».
   elle, ou une rotation, les ramène devant ; la fenêtre active est celle des deux qui
   l'était en dernier. `Super+I` sur des jumeaux devant les sépare (deux membres côte à côte
   dans l'ordre du cercle) ; `Super+Maj+I` aussi.
-  Le séparateur se règle comme celui des zones : `Super+Maj+K` / `Super+Maj+M` d'un pas
-  (`step`), `Super+U` au milieu, ou à la souris en redimensionnant l'un des deux par le
-  bord du séparateur (l'autre suit). Sa place est retenue dans `carousel-split-ratio`
-  (0,5 par défaut, de 0,1 à 0,9), **une seule pour tous les jumeaux**, et non dans
-  `layouts`, qui garde les zones de cet écran pour quand le carrousel est coupé.
-  **Plusieurs paires** de jumeaux peuvent coexister ; une fenêtre n'est que dans une paire,
-  et `Super+I` prend la suivante qui est seule (pas une fenêtre en plein écran). Une paire
-  se défait quand l'une des deux se ferme, quitte l'écran du carrousel ou passe en plein
-  écran ; sur un autre espace de travail, elle attend. **`Super+J` sur des jumeaux** (demande
+  Depuis le 2027-01-01, les jumeaux sont le cas à deux fenêtres des **zones de la place de
+  devant** (voir « Zones dans la place de devant ») : `Super+I` sur des jumeaux ne les sépare
+  plus, il recoupe la zone active ; `Super+Maj+I` les sépare. Leur séparateur se règle comme
+  ceux des zones (`Super+Maj+K` / `Super+Maj+M`, la souris) ; sa place de départ est
+  `carousel-split-ratio` (0,5 par défaut, de 0,1 à 0,9), retenue chaque fois que l'on déplace
+  le séparateur de jumeaux, et non plus une valeur partagée par toutes les paires : chaque
+  groupe a ses séparateurs. Elle n'est pas dans `layouts`, qui garde les zones de cet écran
+  pour quand le carrousel est coupé.
+  **Plusieurs groupes** peuvent coexister ; une fenêtre n'est que dans un groupe,
+  et `Super+I` prend la suivante qui est seule (pas une fenêtre en plein écran). Une fenêtre
+  quitte son groupe quand elle se ferme, quitte l'écran du carrousel ou passe en plein
+  écran (sa zone est retirée, la voisine prend sa place) ; un groupe réduit à une fenêtre est
+  défait ; sur un autre espace de travail, il attend. **`Super+J` sur des jumeaux** (demande
   du 2026-12-29 : « quand je fais super+j de jumeaux, c'est les jumeaux qui passent en plein
-  écran ») : les deux, côte à côte sur toute la zone de travail de l'écran, avec le même
-  séparateur (`carousel-split-ratio`, réglé de la même façon), le cercle caché ; `Super+J`
+  écran ») : le groupe entier sur toute la zone de travail de l'écran, avec ses séparateurs,
+  le cercle caché ; `Super+J`
   les rend à la place de devant. Ce n'est pas le plein écran applicatif (`make_fullscreen`)
   mais un agencement de la paire.
-  Aucun raccourci nouveau : `Super+I` et `Super+Maj+I` sont déjà ceux de tillingz, sans
-  conflit dans GNOME ni avec paintz (`Super+Alt+D`, `Super+Alt+Maj+Q`). Alternative
-  écartée : une touche propre (`Super+B`, libre), qui serait un raccourci de plus à
-  apprendre pour le même geste.
+  Aucun raccourci nouveau pour les jumeaux : `Super+I` et `Super+Maj+I` sont déjà ceux de
+  tillingz, sans conflit dans GNOME ni avec paintz (`Super+Alt+D`, `Super+Alt+Maj+Q`).
+  Alternative écartée : une touche propre (`Super+B`, libre), qui serait un raccourci de plus
+  à apprendre pour le même geste.
   *Abandonné* : la première version (`0653de7`) quittait le cercle pour une vue à deux
   fenêtres, où `Super+O` / `Super+L` remplaçaient la fenêtre active ; nzmonzmp veut garder
   le défilement du cercle.
@@ -743,11 +747,11 @@ dynamique ».
     fenêtre de devant et la suivante côte à côte dans la place de devant (840 + 840 × 895) ;
     `Super+L` fait passer la suivante devant, les jumeaux sont une miniature des deux en
     voisine de gauche ; `Super+O` les ramène devant ; cinq `Super+Maj+M` portent le
-    séparateur à 0,55 (924 | 756), `Super+U` à 0,5 ; `Super+J` les met côte à côte sur toute
+    séparateur à 0,55 (924 | 756) ; `Super+J` les met côte à côte sur toute
     la zone de travail (960 + 960 × 1080, sans aperçu), où deux `Super+Maj+M` portent le
     séparateur à 0,52 (998 | 922), puis les rend à la place de devant avec ce séparateur
-    (874 | 806) ; `Super+I` les sépare. Journal sans
-    erreur. Géométrie et regroupement testés par `gjs -m tests/carousel-geometry.js`.
+    (874 | 806) ; `Super+Maj+I` les sépare (depuis le 2027-01-01, `Super+U` et `Super+I` y
+    coupent : critère 29). Journal sans erreur. Géométrie et regroupement testés par `gjs -m tests/carousel-geometry.js`.
 22. Fenêtre en plein écran (un compteur qui change chaque seconde) dans le cercle de 5
     fenêtres : devant, `Super+L` la fait passer en voisine, où elle est une image fixe (le
     compteur ne bouge plus, les autres restent des clones vivants) ; un clic sur l'image la
@@ -776,6 +780,84 @@ dynamique ».
     (avant : remaximisée). Agrandir l'un des jumeaux les met côte à côte sur toute la zone
     (960 + 960), une seconde fois les rend. Une fenêtre derrière qui se maximise reste au
     cercle. Sur un écran à zones, le bouton agrandit et restaure comme avant.
+
+### Zones dans la place de devant et échange de places (ajout du 2027-01-01)
+
+**Demandes** (mot pour mot) : « je voudrais que l on puisse faire des zones verticale ou
+horizontale dans la fenetre porincipale, pour linstant on peut faire uniquement une verticale
+a gauche (avec super+i) a droite il y a encore les vieux truc de tillingz, je voudrais que la
+fenetre principale puisse se faire decouper comme avant, pas limité à des jumeaux » ; puis
+« super+maj+i eneleve une sepoaration verticale, super+maj+u eneleve une horizontale » ; puis
+« pour les carrousel, il faut un raccourci clavier pour faire remonter une fenetre dans la
+chaine (echanger avec celle de gauche) », et le raccourci : « super+p me parait bien pour le
+switch ».
+
+**Lecture retenue**
+
+- La place de devant des deux carrousels se découpe comme un écran à zones : **le même arbre**
+  (`{split: 'v' | 'h', ratio, a, b}`), les mêmes fonctions, rangées dans `zone-tree.js`, sans
+  GNOME (`gjs -m tests/zone-tree.js`), et appelées par `extension.js` pour les écrans comme
+  par `carousel.js` pour la place de devant. Un **groupe** est un membre du cercle : ses
+  fenêtres, une par zone (jamais de zone vide : une coupure prend toujours une fenêtre), son
+  arbre et sa dernière fenêtre active. Les jumeaux en sont le cas à deux fenêtres, coupure
+  verticale. Un groupe vit le temps de la session, comme les jumeaux avant lui.
+- **Couper** : `Super+I` (gauche / droite) et `Super+U` (haut / bas) coupent la zone de la
+  fenêtre active ; elle garde la première moitié, et la suivante du cercle qui est seule y
+  entre (jamais une fenêtre en plein écran). Sur une fenêtre seule, `Super+I` fait donc les
+  jumeaux, comme avant. Refusé si les fenêtres du groupe n'y tiendraient plus à leur taille
+  minimale (comme `_splitZone`, 100 px au moins par zone).
+- **Retirer** : `Super+Maj+I` retire la séparation verticale la plus proche de la zone active,
+  `Super+Maj+U` (ou `Super+Maj+P`) l'horizontale ; le côté de la zone active s'étend sur toute
+  la place, et les fenêtres de l'autre côté reviennent au cercle, juste après le groupe (sur un
+  écran à zones, elles vont dans la zone qui recouvre leur ancienne place : `collapseSplit`
+  sert aux deux).
+- **Déplacer un séparateur** : `Super+Maj+K` / `Super+Maj+M` (vertical), `Super+Maj+O` /
+  `Super+Maj+L` (horizontal) d'un pas (`step`), le plus proche de la zone active ; à la souris,
+  en redimensionnant une fenêtre du groupe par un bord (`dragSeparators`, comme sur un écran).
+  Les séparateurs cèdent aux tailles minimales (`fitTree`).
+- **Tourner** : un groupe tourne d'un bloc. Derrière, il est **une miniature de tout le
+  groupe** (un clone vivant par fenêtre, à sa place dans le cadre de la place de devant, réduit
+  comme les autres aperçus), et un clic sur elle le ramène devant, sur sa dernière fenêtre
+  active. `Super+J` le met entier sur toute la zone de travail, avec ses séparateurs.
+- **Remonter dans le cercle** : `Super+P` échange la fenêtre de devant (ou son groupe, d'un bloc)
+  avec la précédente : à gauche dans le carrousel paysage, au-dessus dans le vertical. Elle
+  reste devant ; c'est l'ordre du cercle qui change (`moveUnit`), pas une rotation. L'échange
+  inverse (avec la suivante) existe, `carousel-swap-next`, **sans raccourci par défaut** ;
+  `carousel-swap-previous` permet d'ajouter d'autres touches à `Super+P`.
+- **Ce qui change pour les touches, et seulement sur l'écran d'un carrousel** : `Super+U`
+  (uniformiser ailleurs) y coupe en haut / bas, `Super+P` (couper en haut / bas ailleurs) y
+  fait l'échange, `Super+I` sur des jumeaux recoupe au lieu de séparer (`Super+Maj+I` les
+  sépare). Les écrans à zones gardent leurs touches ; `Super+Maj+U`, libre (vérifié le
+  2027-01-01 : ni GNOME, ni paintz, ni Solaar), y retire aussi une séparation horizontale, pour
+  que la paire U / Maj+U ait le même sens partout où elle agit. `Super+P` de GNOME
+  (`switch-monitor`) est déjà retiré par `install.sh` ; sur la machine de l'utilisateur, la
+  clé vaut `['XF86Display']` (lu le 2027-01-01, `gsettings get org.gnome.mutter.keybindings
+  switch-monitor`) : rien d'autre à libérer.
+- **Pas repris** de l'ancien pavage : déplacer une fenêtre d'une zone à l'autre du groupe
+  (`Super+O/K/L/M` y font tourner le cercle ou changer d'écran), et uniformiser les zones du
+  groupe (`Super+U` y coupe). Le focus directionnel (`Super+Alt+O/K/L/M`) passe d'une
+  fenêtre du groupe à l'autre, comme entre des zones.
+
+**Critère d'acceptation** (vérifié le 2027-01-01 dans le Shell 46 sans écran, écrans virtuels
+1200 × 1920 et 1920 × 1080, carrousel vertical sur l'écran portrait, cinq fenêtres GTK)
+
+29. Carrousel vertical, devant 1134 × 944 : `Super+I` met F1 | F2 (567 + 567) ; `Super+U` sur
+    F1 la coupe en haut / bas (F1 et F3, 472 px chacune) ; `Super+I` sur F2 donne F2 | F4
+    (284 + 283) : quatre fenêtres dans la place. `Super+Maj+L` sur F2 ne fait rien (pas de
+    séparation horizontale au-dessus d'elle), sur F1 descend la séparation (481 | 463).
+    `Super+Maj+U` sur F1 la retire : F3 revient au cercle. `Super+L` : la suivante (F3) passe
+    devant, le groupe est une miniature de ses trois fenêtres au-dessus ; `Super+O` le ramène.
+    `Super+J` : le groupe sur toute la hauteur (1888 px), `Super+J` le rend. `Super+P` : le
+    groupe passe avant F5 dans l'ordre (la précédente au-dessus devient F3, la suivante F5), le
+    groupe reste devant. F1 élargie à la souris à 700 px : séparateur à 0,617, F2 suit (434 px),
+    `carousel-split-ratio` retenu ; `Super+Maj+I` défait le groupe. Dans le carrousel paysage,
+    `Super+I` puis `Super+U` : trois fenêtres dans la place de devant (1680 × 895). Sur l'écran
+    portrait rendu aux zones, `Super+P` coupe, `Super+Maj+U` retire l'horizontale, `Super+U`
+    uniformise, comme avant. Désactiver puis réactiver l'extension : aucune fenêtre cachée,
+    journal sans erreur. `gjs -m tests/zone-tree.js` et `gjs -m tests/carousel-geometry.js`
+    passent. Dans ce Shell, `Super+P` était pris par GNOME (réglages par défaut) : libéré dans
+    ses réglages isolés, comme le fait `install.sh`. Non vérifiés : un vrai glisser à la souris
+    (le redimensionnement y est simulé), un vrai écran, de vraies applications.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 
@@ -923,7 +1005,8 @@ de GNOME.
 - **Installation de développement** : lien symbolique du dépôt vers
   `~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io`. Sous Wayland, une
   nouvelle extension n'est chargée qu'**après une déconnexion puis une reconnexion**.
-- **Tests sans Shell** : `gjs -m tests/carousel-geometry.js` (géométrie du carrousel).
+- **Tests sans Shell** : `gjs -m tests/carousel-geometry.js` (géométrie du carrousel) et
+  `gjs -m tests/zone-tree.js` (arbre des zones, pour les écrans et la place de devant).
 - **Journaux** : `journalctl -f -o cat /usr/bin/gnome-shell`.
 - **Activer / désactiver** : `gnome-extensions enable|disable tillingz@nzmonzmp.github.io`.
   **Ne jamais activer dans la vraie session sans l'accord de l'utilisateur.**

@@ -19,8 +19,9 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
-import {carouselGeometry, ringUnits, splitGeometry, splitRatioFrom, verticalGeometry}
-    from './carousel-geometry.js';
+import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
+import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree,
+    groupRects, leafOrder, nodeAt, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -32,6 +33,10 @@ const ASK_GIVE_UP_US = 5e6;
 // Après un changement d'écrans (µs), les fenêtres qui arrivent dans le
 // cercle n'y sont pas retenues par la mémoire des fenêtres.
 const MONITORS_SETTLE_US = 3e6;
+
+// Taille minimale (px) d'une zone de la place de devant, comme ZONE_FLOOR_PX
+// des zones d'un écran.
+const ZONE_FLOOR_PX = 100;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const sameRect = (p, q) => Math.abs(p.x - q.x) <= 1 && Math.abs(p.y - q.y) <= 1 &&
@@ -74,7 +79,13 @@ class Carousel {
         // dernière fois (_placeReal). Un écart vient de l'utilisateur (bouton
         // agrandir, double-clic sur la barre de titre, glisser) : _userMaximize.
         this._wantMax = new Map();
-        this._twins = []; // jumeaux : [gauche, droite], un seul membre du cercle
+        // Groupes de la place de devant : des fenêtres rangées dans les zones
+        // d'un arbre (celui des zones d'un écran), un seul membre du cercle.
+        // Chaque groupe est le tableau de ses fenêtres dans l'ordre de ses
+        // zones, avec `tree` (l'arbre), `paths` (la zone de chaque fenêtre)
+        // et `focus` (la dernière active). Deux fenêtres côte à côte : des
+        // jumeaux.
+        this._twins = [];
         this._grabbing = false;
         this._syncId = 0;
         this._recheckId = 0;
@@ -314,84 +325,209 @@ class Carousel {
         });
     }
 
-    // Super+I : la fenêtre de devant et la suivante du cercle deviennent
-    // jumeaux (côte à côte à la place de devant, un seul membre du cercle) ;
-    // sur des jumeaux, il les sépare. Ni une fenêtre en plein écran, ni des
-    // jumeaux déjà formés ne s'y joignent.
-    toggleTwins() {
+    // Fenêtre active et son groupe, pour les gestes de la place de devant.
+    _frontCell() {
         const {members, front} = this._members();
         if (!front)
+            return null;
+        const g = this._twinOf(front);
+        return {members, front, g, path: g ? g.paths[g.indexOf(front)] : ''};
+    }
+
+    // Donne au groupe `g` l'arbre `tree` et les fenêtres `cells` ([{win,
+    // path}]), rangées dans l'ordre des zones. Le tableau reste le même
+    // (c'est la clé de son plein écran, _fullSet).
+    _setGroup(g, tree, cells) {
+        const order = leafOrder(tree);
+        cells.sort((p, q) => order.indexOf(p.path) - order.indexOf(q.path));
+        g.splice(0, g.length, ...cells.map(c => c.win));
+        g.tree = tree;
+        g.paths = cells.map(c => c.path);
+        if (!g.includes(g.focus))
+            g.focus = g[0];
+    }
+
+    // Place du groupe : la place de devant, ou toute la zone de travail en
+    // plein écran (Super+J).
+    _groupArea(g) {
+        const wa = this._ext._monitor(this._index).workArea;
+        return g && this._fullSet.has(g) ? wa : this._geometry(this._index, wa, 1).front;
+    }
+
+    // Tailles minimales des zones d'un groupe (ZONE_FLOOR_PX au moins).
+    _groupMins(g) {
+        const gap = this._ext._settings.get_int('gap');
+        return new Map(g.paths.map((p, k) => {
+            const m = this._minOf(g[k]);
+            return [p, {width: Math.max(ZONE_FLOOR_PX, m.width) + gap,
+                height: Math.max(ZONE_FLOOR_PX, m.height) + gap}];
+        }));
+    }
+
+    // Cadre de chaque fenêtre du groupe posé sur `area` : Map fenêtre → cadre.
+    _groupGeometry(g, area) {
+        const rects = groupRects(g.tree, g.paths, area, this._ext._settings.get_int('gap'),
+            this._groupMins(g));
+        return new Map(g.map((w, k) => [w, rects[k]]));
+    }
+
+    // Super+I (`orient` 'v') / Super+U ('h'), comme Super+I / Super+P pour
+    // les zones d'un écran : la zone de la fenêtre de devant est coupée en deux ; elle en
+    // garde la première moitié (gauche ou haut), et la suivante du cercle
+    // qui est seule (jamais une fenêtre en plein écran) entre dans l'autre.
+    // Une fenêtre seule devient ainsi un groupe de deux (des jumeaux, avec
+    // Super+I), un groupe une fenêtre de plus. Refusé si les fenêtres du
+    // groupe n'y tiendraient plus à leur taille minimale.
+    cut(orient) {
+        const c = this._frontCell();
+        if (!c || c.front.is_fullscreen())
             return;
-        const pair = this._twinOf(front);
-        if (pair) {
-            this.untwin();
-            return;
-        }
+        const {members, front} = c;
         const units = this._units(members);
         const i = units.findIndex(u => u.includes(front));
         const next = units.slice(i + 1).concat(units.slice(0, i))
             .find(u => u.length === 1 && !u[0].is_fullscreen());
-        if (!next || front.is_fullscreen())
+        if (!next)
             return;
-        const twin = [front, next[0]];
-        twin.focus = front;
-        this._twins.push(twin);
-        // Côte à côte dans l'ordre du cercle aussi.
-        this._order = this._order.filter(w => w !== next[0]);
-        this._order.splice(this._order.indexOf(front) + 1, 0, next[0]);
-        this._fullSet.delete(front);
-        this._fullSet.delete(next[0]);
+        const w = next[0];
+        const g = c.g ?? Object.assign([front], {tree: {}, paths: [''], focus: front});
+        const ratio = !c.g && orient === 'v'
+            ? this._settings.get_double('carousel-split-ratio') : 0.5;
+        const tree = withNode(cloneTree(g.tree), c.path, {split: orient, ratio, a: {}, b: {}});
+        const cells = g.map((x, k) => ({win: x, path: g.paths[k] === c.path ? `${c.path}a` : g.paths[k]}));
+        cells.push({win: w, path: `${c.path}b`});
+        const trial = Object.assign(cells.map(x => x.win), {paths: cells.map(x => x.path)});
+        if (!fitTree(cloneTree(tree), '', this._groupArea(c.g), this._groupMins(trial)))
+            return;
+        this._setGroup(g, tree, cells);
+        g.focus = front;
+        if (!c.g)
+            this._twins.push(g);
+        // Côte à côte dans l'ordre du cercle aussi : la nouvelle après le
+        // dernier du groupe.
+        this._order = this._order.filter(x => x !== w);
+        const last = Math.max(...g.filter(x => x !== w).map(x => this._order.indexOf(x)));
+        this._order.splice(last + 1, 0, w);
+        this._fullSet.delete(w);
+        if (!c.g)
+            this._fullSet.delete(front);
         this._safeSync();
     }
 
-    // Super+Maj+I : les jumeaux de devant redeviennent deux membres.
-    untwin() {
-        const pair = this._twinOf(this._members().front);
-        if (!pair)
+    // Super+Maj+I (`orient` 'v') / Super+Maj+U ou Super+Maj+P ('h') : le
+    // séparateur de ce sens le plus proche de la zone de la fenêtre de devant
+    // est retiré ; son côté s'étend sur toute la place, et les fenêtres de
+    // l'autre côté reviennent au cercle, juste après le groupe. Un groupe
+    // réduit à une fenêtre est défait.
+    unsplit(orient) {
+        const c = this._frontCell();
+        if (!c?.g)
             return;
-        this._twins = this._twins.filter(p => p !== pair);
+        const {g, path} = c;
+        const nodePath = ancestorSplit(g.tree, path, orient);
+        if (nodePath === null)
+            return;
+        const {tree, remap} = collapseSplit(g.tree, nodePath, path[nodePath.length]);
+        const cells = g.map((x, k) => ({win: x, path: remap(g.paths[k])})).filter(x => x.path !== null);
+        this._regroup(g, tree, cells);
         this._safeSync();
     }
 
-    // Vrai si la fenêtre active fait partie de jumeaux.
+    // Groupe `g` réduit à `cells` : défait s'il ne reste qu'une fenêtre.
+    _regroup(g, tree, cells) {
+        if (cells.length < 2) {
+            this._twins = this._twins.filter(p => p !== g);
+            this._fullSet.delete(g);
+            return;
+        }
+        this._setGroup(g, tree, cells);
+    }
+
+    // Fenêtre `win` sortie de son groupe (fermée, partie, en plein écran) :
+    // sa zone est retirée, la zone voisine prend sa place.
+    _dropFromGroup(win) {
+        const g = this._twinOf(win);
+        if (!g)
+            return;
+        const path = g.paths[g.indexOf(win)];
+        const parent = path.slice(0, -1);
+        const keep = path.at(-1) === 'a' ? 'b' : 'a';
+        const {tree, remap} = collapseSplit(g.tree, parent, keep);
+        this._regroup(g, tree, g.map((x, k) => ({win: x, path: x === win ? null : remap(g.paths[k])}))
+            .filter(x => x.path !== null));
+    }
+
+    // Super+Maj+O/K/L/M : le séparateur de la place de devant le plus
+    // proche de la zone active, dans ce sens, bouge d'un pas (`step`).
+    // Renvoie faux s'il n'y en a pas.
+    moveSeparator(dir) {
+        const c = this._frontCell();
+        if (!c?.g)
+            return false;
+        const {g, path} = c;
+        const orient = dir === 'left' || dir === 'right' ? 'v' : 'h';
+        const sign = dir === 'left' || dir === 'up' ? -1 : 1;
+        const nodePath = ancestorSplit(g.tree, path, orient);
+        if (nodePath === null)
+            return false;
+        const tree = cloneTree(g.tree);
+        const node = nodeAt(tree, nodePath);
+        node.ratio = Math.round(clamp(node.ratio + sign * this._settings.get_double('step'),
+            0.05, 0.95) * 1000) / 1000;
+        this._storeTree(g, tree);
+        return true;
+    }
+
+    // Nouvel arbre du groupe, ajusté aux tailles minimales. Pour des
+    // jumeaux (deux fenêtres, coupure verticale), la place du séparateur est
+    // retenue (carousel-split-ratio) : les jumeaux suivants la reprennent.
+    // (Pas d'uniformisation dans la place de devant : Super+U y coupe en
+    // haut / bas.)
+    _storeTree(g, tree) {
+        fitTree(tree, '', this._groupArea(g), this._groupMins(g));
+        g.tree = tree;
+        if (g.length === 2 && tree.split === 'v')
+            this._settings.set_double('carousel-split-ratio', clamp(tree.ratio, 0.1, 0.9));
+        this._safeSync();
+    }
+
+    // Vrai si la fenêtre active fait partie d'un groupe.
     get twinned() {
         return !!this._twinOf(global.display.focus_window);
     }
 
-    // Déplace le séparateur des jumeaux d'un pas (`step`).
-    moveSplit(sign) {
-        const step = this._settings.get_double('step');
-        const r = this._settings.get_double('carousel-split-ratio') + sign * step;
-        this._settings.set_double('carousel-split-ratio',
-            Math.round(clamp(r, 0.1, 0.9) * 1000) / 1000);
-    }
-
-    resetSplit() {
-        this._settings.reset('carousel-split-ratio');
-    }
-
-    // Les jumeaux côte à côte dans la place de devant `rect`.
-    _twinGeometry(rect) {
-        return splitGeometry(rect, this._settings.get_double('carousel-split-ratio'),
-            this._ext._settings.get_int('gap'));
-    }
-
-    // Des jumeaux de devant, l'un redimensionné à la souris par le bord du
-    // séparateur : le séparateur suit, et l'autre avec lui.
-    _learnSplit(win) {
-        const pair = this._twinOf(win);
-        if (!pair || this._index < 0)
+    // Super+P (`step` -1 ; carousel-swap-previous) / carousel-swap-next (1,
+    // sans raccourci par défaut) : la fenêtre de devant (ou
+    // son groupe) échange sa place dans le cercle avec la précédente (à
+    // gauche, ou au-dessus dans le carrousel vertical) ou la suivante, et
+    // reste devant. Ce n'est pas une rotation.
+    swap(step) {
+        const {members, front} = this._members();
+        const units = this._units(members);
+        if (!front || units.length < 2)
             return;
-        const wa = this._ext._monitor(this._index).workArea;
-        // En plein écran (Super+J), les jumeaux occupent toute la zone.
-        const front = this._fullSet.has(pair) ? wa : this._geometry(this._index, wa, 1).front;
-        const sg = this._twinGeometry(front);
-        const side = pair.indexOf(win);
-        const r = splitRatioFrom(front, this._ext._settings.get_int('gap'), side,
-            side === 0 ? sg.left : sg.right, win.get_frame_rect());
-        if (r !== null) {
+        const i = units.findIndex(u => u.includes(front));
+        const n = units.length;
+        this._order = moveUnit(this._order, units[i], units[((i + step) % n + n) % n], step < 0);
+        this._safeSync();
+    }
+
+    // Une fenêtre d'un groupe redimensionnée à la souris par le bord d'un
+    // séparateur : le séparateur suit, et les autres fenêtres avec lui.
+    _learnSplit(win) {
+        const g = this._twinOf(win);
+        if (!g || this._index < 0)
+            return;
+        const area = this._groupArea(g);
+        const placed = this._groupGeometry(g, area).get(win);
+        const f = win.get_frame_rect();
+        if (Math.abs(f.width - placed.width) <= 1 && Math.abs(f.height - placed.height) <= 1)
+            return; // déplacée, pas redimensionnée
+        const tree = cloneTree(g.tree);
+        if (dragSeparators(tree, g.paths[g.indexOf(win)], area,
+            this._ext._settings.get_int('gap'), placed, f, 1)) {
             this._asked.delete(win);
-            this._settings.set_double('carousel-split-ratio', r);
+            this._storeTree(g, tree);
         }
     }
 
@@ -538,10 +674,14 @@ class Carousel {
         }
 
         const wa = ext._monitor(index).workArea;
-        // Jumeaux : gardés tant que leurs deux fenêtres sont dans le cercle
-        // (sur un autre espace de travail aussi) et hors du plein écran.
-        this._twins = this._twins.filter(p => p.every(w => w.get_compositor_private() &&
-            this._inRing(w) && !w.is_fullscreen()));
+        // Groupes : une fenêtre y reste tant qu'elle est dans le cercle (sur
+        // un autre espace de travail aussi) et hors du plein écran.
+        for (const g of [...this._twins]) {
+            for (const w of [...g]) {
+                if (!w.get_compositor_private() || !this._inRing(w) || w.is_fullscreen())
+                    this._dropFromGroup(w);
+            }
+        }
         const units = this._units(members);
         const fu = units.find(u => u.includes(front));
         const pair = fu.length > 1 ? this._twinOf(front) : null;
@@ -558,9 +698,9 @@ class Carousel {
         const geo = this._geometry(index, wa, units.length);
         const i0 = units.indexOf(fu);
         const ring = units.slice(i0 + 1).concat(units.slice(0, i0));
-        // Super+J sur des jumeaux : les deux sur toute la zone de travail.
-        const twinGeo = this._twinGeometry(pair && full ? wa : geo.front);
-        const twinRect = (p, w) => p.indexOf(w) === 0 ? twinGeo.left : twinGeo.right;
+        // Super+J sur un groupe : ses zones sur toute la zone de travail.
+        const twinGeo = pair ? this._groupGeometry(pair, full ? wa : geo.front) : null;
+        const twinRect = (p, w) => twinGeo.get(w);
 
         // Fenêtre de devant : réelle, visible, au premier plan. Si elle
         // arrive du cercle, elle part de la place de son clone. Des jumeaux
@@ -615,7 +755,7 @@ class Carousel {
                     this._snapshot(w, actor);
             } else {
                 this._snaps.delete(w);
-                this._placeReal(w, twin ? this._twinGeometry(geo.front)[twin.indexOf(w) === 0 ? 'left' : 'right']
+                this._placeReal(w, twin ? this._groupGeometry(twin, geo.front).get(w)
                     : this._fit(w, geo.front, wa), false);
             }
             this._hide(w);
@@ -1105,7 +1245,7 @@ class Carousel {
                 this._snaps.delete(win);
                 this._unfulled.delete(win);
                 this._wantMax.delete(win);
-                this._twins = this._twins.filter(p => !p.includes(win));
+                this._dropFromGroup(win);
                 const clone = this._clones.get(win);
                 clone?.destroy();
                 this._clones.delete(win);
@@ -1225,6 +1365,10 @@ export class Carousels {
 
     toggleFull() {
         this._current()?.toggleFull();
+    }
+
+    swap(step) {
+        this._current()?.swap(step);
     }
 
     // Fenêtre envoyée sur l'écran `index` (par défaut celui du carrousel

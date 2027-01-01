@@ -52,19 +52,19 @@
     </key>
     <key name="split-vertical" type="as">
       <default><![CDATA[['<Super>i']]]></default>
-      <summary>Couper la zone active en gauche / droite ; sur l'écran du carrousel, former ou séparer des jumeaux</summary>
+      <summary>Couper la zone active en gauche / droite ; dans un carrousel, couper la zone de la fenêtre de devant, où entre la suivante du cercle (deux fenêtres seules : des jumeaux)</summary>
     </key>
     <key name="split-horizontal" type="as">
       <default><![CDATA[['<Super>p']]]></default>
-      <summary>Couper la zone active en haut / bas</summary>
+      <summary>Couper la zone active en haut / bas ; dans un carrousel, la fenêtre de devant remonte d'une place dans le cercle (échange avec la précédente)</summary>
     </key>
     <key name="unsplit-vertical" type="as">
       <default><![CDATA[['<Super><Shift>i']]]></default>
-      <summary>Retirer le séparateur vertical le plus proche de la zone active ; sur l'écran du carrousel, séparer les jumeaux de devant</summary>
+      <summary>Retirer le séparateur vertical le plus proche de la zone active ; dans un carrousel, les fenêtres de l'autre côté reviennent au cercle</summary>
     </key>
     <key name="unsplit-horizontal" type="as">
-      <default><![CDATA[['<Super><Shift>p']]]></default>
-      <summary>Retirer le séparateur horizontal le plus proche de la zone active</summary>
+      <default><![CDATA[['<Super><Shift>p', '<Super><Shift>u']]]></default>
+      <summary>Retirer le séparateur horizontal le plus proche de la zone active ; dans un carrousel, les fenêtres de l'autre côté reviennent au cercle</summary>
     </key>
     <key name="focus-up" type="as">
       <default><![CDATA[['<Super><Alt>o', '<Super><Alt>Up']]]></default>
@@ -91,6 +91,16 @@
       <default><![CDATA[[]]]></default>
       <summary>Carrousel : la fenêtre suivante passe devant</summary>
       <description>En plus de move-up (Super+O), qui fait de même quand la fenêtre active est dans le carrousel.</description>
+    </key>
+    <key name="carousel-swap-previous" type="as">
+      <default><![CDATA[[]]]></default>
+      <summary>Carrousel : la fenêtre de devant remonte d'une place dans le cercle</summary>
+      <description>En plus de split-horizontal (Super+P), qui fait de même quand la fenêtre active est dans un carrousel. Elle échange sa place avec la précédente (à gauche dans le carrousel paysage, au-dessus dans le vertical) et reste devant ; un groupe de la place de devant remonte d'un bloc.</description>
+    </key>
+    <key name="carousel-swap-next" type="as">
+      <default><![CDATA[[]]]></default>
+      <summary>Carrousel : la fenêtre de devant descend d'une place dans le cercle</summary>
+      <description>Elle échange sa place avec la suivante (à droite dans le carrousel paysage, au-dessous dans le vertical) et reste devant. Sans raccourci par défaut.</description>
     </key>
     <key name="carousel-previous" type="as">
       <default><![CDATA[[]]]></default>
@@ -181,8 +191,8 @@
     <key name="carousel-split-ratio" type="d">
       <range min="0.1" max="0.9"/>
       <default>0.5</default>
-      <summary>Place du séparateur des jumeaux du carrousel, en part de la largeur de la place de devant</summary>
-      <description>Super+I (split-vertical) soude, sur l'écran du carrousel, la fenêtre de devant et la suivante en jumeaux : côte à côte dans la place de devant, un seul membre du cercle, qui continue de tourner. Super+Maj+K/M déplacent le séparateur d'un pas (step), Super+U le remet au milieu ; un redimensionnement à la souris par le bord du séparateur le déplace aussi. Une seule valeur pour tous les jumeaux.</description>
+      <summary>Place de la première coupure verticale (jumeaux) de la place de devant d'un carrousel</summary>
+      <description>Super+I (split-vertical) sur une fenêtre seule devant un carrousel la met côte à côte avec la suivante (jumeaux), séparées à cette place. Déplacer ce séparateur d'un groupe de deux fenêtres (Super+Maj+K/M, souris, Super+U) l'enregistre ici pour les jumeaux suivants ; chaque groupe garde ensuite ses propres séparateurs.</description>
     </key>
     <key name="carousel-pointer-follows" type="b">
       <default>false</default>
