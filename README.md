@@ -367,6 +367,19 @@ un clic sur elle le ramène devant. `Super + J` le met entier sur tout l'écran,
 place du premier séparateur de jumeaux est retenue (`carousel-split-ratio`) pour les suivants ;
 les groupes, eux, durent le temps de la session. Plusieurs groupes peuvent coexister.
 
+**Bandeaux préférés** (`prefer-rows`, vrai par défaut) : les fenêtres d'un groupe s'empilent
+en rangées sur toute la largeur plutôt que côte à côte, pour garder de grandes largeurs
+(terminaux, pages). Tant que chaque rangée garde `prefer-rows-min-height` px (300 par
+défaut : hauteur de la place du groupe divisée par le nombre de fenêtres) et que chaque
+fenêtre y tient à sa taille minimale, `Super + I` y coupe en haut / bas, et un groupe en
+colonnes (restauré, venu de l'autre écran, ou mis en plein écran par `Super + J`, où la place
+grandit) devient une pile de rangées, dans l'ordre de lecture. Au-delà, des colonnes. Sur un
+écran 1920 × 1080 avec `carousel-front-scale` à 1,225, la place de devant (848 px de haut)
+tient deux bandeaux, le plein écran (1048 px) trois ; quatre fenêtres restent en colonnes. La
+fenêtre active d'un bandeau prend 70 % de la hauteur (`focus-height`). Revenir du plein écran
+ne remet pas les colonnes. Le carrousel vertical n'a que des bandeaux, quel que soit ce
+réglage ; les écrans à zones ne sont pas concernés.
+
 **Remonter ou descendre une fenêtre dans le cercle** : `Super + P` échange la fenêtre de devant
 (ou son groupe) avec la précédente, à gauche dans le carrousel, au-dessus dans le carrousel
 vertical ; `Super + Maj + P` avec la suivante. Elle reste devant ; répété, elle avance d'une

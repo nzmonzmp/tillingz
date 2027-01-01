@@ -598,6 +598,27 @@ dynamique ».
   fenêtre de plus dans le groupe »), seule la forme change. Pile de rangées égales dans
   l'ordre de lecture plutôt qu'un pivot de l'arbre, qui laisserait des colonnes dans une
   grille.
+- **Bandeaux préférés** (`prefer-rows`, `prefer-rows-min-height`) : demande de nzmonzmp du
+  2027-01-02 (« on privilégie les grandes largeurs de fenêtres » ; trois terminaux, dont Orgue
+  et Tierce, en colonnes étroites dans un groupe du carrousel de gauche mis en plein écran,
+  arbre `v` 0,747 puis `v` 0,546, fait par deux `Super+I`). Reprise de procédés plus anciens
+  plutôt qu'une règle neuve : le sens de coupure choisi selon la forme (première coupure d'un
+  écran selon son orientation, `a5884f9`, toujours en place ; pivot d'un groupe entre paysage
+  et portrait, `3a58a3a`), le seuil de 300 px par moitié (`a5a5d83`, retiré par `dbc1b49`
+  parce qu'il empêchait de couper une zone de moins de 600 px même pour un terminal qui
+  descend plus bas) et les tailles minimales apprises qui passent avant (`fitTree`,
+  `885a3aa`). Aucun des deux premiers ne suffit : sur un écran paysage, la forme donne des
+  colonnes. Le seuil revient donc, non comme refus de couper, mais comme limite des bandeaux :
+  hauteur de la place du groupe / nombre de fenêtres ≥ le seuil (`rowsFit`), et les tailles
+  minimales doivent tenir (`fitTree` sur les bandeaux) ; sinon, les colonnes, donc la coupure
+  demandée, restent permises. Seuil en pixels plutôt qu'un nombre de fenêtres : il suit la
+  place (devant ou plein écran) et l'écran. 300 px, environ quinze lignes de terminal, pour que
+  trois terminaux tiennent en plein écran sur 1080 px. Même garde que le carrousel vertical
+  (`_setGroup`, et `cut` qui prend `h`). La place change au plein écran de `Super+J` :
+  `_refreshRows` revoit le groupe (bascule, arrivée, restauration) ; dans l'autre sens, des
+  bandeaux restent des bandeaux (pas de retour automatique aux colonnes, qui ferait sauter les
+  fenêtres). Les écrans à zones gardent `Super+I` en colonnes : leur arbre est réglé à la main,
+  coupure par coupure.
 - **Robustesse du carrousel** : `_safeSync` entoure chaque `_sync` (file d'attente,
   `toggleFull`) ; une erreur est journalisée et tout est rendu (`_teardown`, sinon les
   acteurs cachés remontrés un à un), pour qu'aucune fenêtre ne reste cachée. La
@@ -1193,6 +1214,13 @@ lancent `nautilus --new-window`, un terminal et `gnome-calculator`)
     rangées, la gauche en haut ; une grille 2 × 2 devient quatre bandeaux égaux de toute la
     largeur, dans l'ordre de lecture ; la fenêtre active de quatre bandeaux a 70 % de la
     hauteur. Non vérifié : `Super+I` dans le Shell, un groupe envoyé depuis l'écran de gauche.
+42. Bandeaux préférés (`prefer-rows`, 300 px ; vérifié le 2027-01-02 par
+    `gjs -m tests/zone-tree.js` seul, sans Shell) : trois fenêtres en plein écran d'un écran
+    1920 × 1080 (1050 px) deviennent trois bandeaux de toute la largeur, la colonne de gauche en
+    haut ; le bandeau actif a 735 px (70 %) ; quatre colonnes restent des colonnes (262 px),
+    quatre bandeaux à 200 px. Non vérifié : le Shell, les tailles minimales réelles des
+    fenêtres, `Super+I` puis `Super+J` sur les trois terminaux de poseidon, la restauration du
+    groupe à l'ouverture de session.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

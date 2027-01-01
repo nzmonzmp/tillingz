@@ -215,6 +215,19 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('carousel-neighbor-width', neighborWidth, 'value', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(neighborWidth);
+        const preferRows = new Adw.SwitchRow({
+            title: 'Bandeaux préférés dans les groupes',
+            subtitle: 'Fenêtres d\'un groupe empilées sur toute la largeur plutôt que côte à côte (Super+I coupe en haut / bas)',
+        });
+        settings.bind('prefer-rows', preferRows, 'active', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(preferRows);
+        const rowsMin = new Adw.SpinRow({
+            title: 'Hauteur minimale d\'un bandeau (px)',
+            subtitle: 'En dessous, des colonnes',
+            adjustment: new Gtk.Adjustment({lower: 50, upper: 4000, step_increment: 10}),
+        });
+        settings.bind('prefer-rows-min-height', rowsMin, 'value', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(rowsMin);
         const restore = new Adw.SwitchRow({
             title: 'Rouvrir les fenêtres des carrousels à l\'ouverture de la session',
             subtitle: 'Relance chaque application une fois, puis remet ses fenêtres à leur place. Seule l\'application est relancée, pas le contenu des fenêtres. État dans ~/.local/state/tillingz/etat.json',

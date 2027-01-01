@@ -9,7 +9,7 @@
 import System from 'system';
 
 import {ancestorSplit, bandTree, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusShare, focusShareOf,
-    focusTree, groupRects, leafOrder, isPortrait, onlyBands, pathCounts, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
+    focusTree, groupRects, leafOrder, isPortrait, onlyBands, pathCounts, preferRows, rowsFit, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -280,6 +280,32 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
     const f = focusTree(b4.tree, b4.remap.get('ba'), {v: 0.6, h: 0.7});
     const act = treeLeaves(f, port).find(l => l.path === b4.remap.get('ba')).raw;
     check('quatre bandeaux : la fenêtre active a 70 % de la hauteur', Math.abs(act.height - 1344) <= 2, act);
+}
+
+// Bandeaux préférés (`prefer-rows`, 300 px) dans les groupes du carrousel
+// paysage : écran 1920 × 1080, zone de travail de 1050 px de haut.
+{
+    const full = {x: 0, y: 30, width: 1920, height: 1050};
+    check('trois fenêtres en plein écran : 350 px chacune, bandeaux', rowsFit(1050, 3, 300), null);
+    check('quatre fenêtres en plein écran : 262 px, colonnes', !rowsFit(1050, 4, 300), null);
+    check('aucune fenêtre : rien', !rowsFit(1050, 0, 300), null);
+
+    // Le groupe de trois terminaux en colonnes (v 0,747 puis v 0,546).
+    const cols = {split: 'v', ratio: 0.747, a: {split: 'v', ratio: 0.546, a: {}, b: {}}, b: {}};
+    const r = preferRows(cols, full.height, 300);
+    const leaves = treeLeaves(r.tree, full);
+    check('trois colonnes en plein écran : trois bandeaux de toute la largeur',
+        onlyBands(r.tree) && leaves.length === 3 && leaves.every(l => l.raw.width === 1920), leaves);
+    check('ordre gardé : la colonne de gauche en haut',
+        treeLeaves(r.tree, full).find(l => l.path === r.remap.get('aa')).raw.y === 30, r.remap);
+    const f = focusTree(r.tree, r.remap.get('ab'), {v: 0.6, h: 0.7});
+    const act = treeLeaves(f, full).find(l => l.path === r.remap.get('ab')).raw;
+    check('bandeau actif : 70 % de la hauteur', Math.abs(act.height - 735) <= 2, act);
+
+    const four = cut(cut(cut({}, '', 'v'), 'a', 'v'), 'b', 'v');
+    const r4 = preferRows(four, full.height, 300);
+    check('quatre colonnes : gardées (bandeaux trop bas)', r4.tree === four && r4.remap.get('ab') === 'ab', r4);
+    check('seuil plus bas (200 px) : quatre bandeaux', onlyBands(preferRows(four, full.height, 200).tree), null);
 }
 
 if (failed) {

@@ -480,3 +480,18 @@ export function bandTree(tree) {
         [p, 'b'.repeat(k) + (k === order.length - 1 ? '' : 'a')]));
     return {tree: build(order.length), remap};
 }
+
+// Préférence pour les bandeaux (`prefer-rows`) : vrai si `n` rangées égales
+// tiennent dans la hauteur `height`, chacune d'au moins `minHeight` px.
+export const rowsFit = (height, n, minHeight) => n > 0 && height / n >= minHeight;
+
+// Arbre d'un groupe de la place de devant, bandeaux préférés : si ses zones
+// tiennent en rangées d'au moins `minHeight` px dans la hauteur `height`,
+// la pile de bandeaux (bandTree) ; sinon l'arbre tel quel (colonnes
+// comprises). Renvoie {tree, remap} comme bandTree.
+export function preferRows(tree, height, minHeight) {
+    if (rowsFit(height, leafOrder(tree).length, minHeight))
+        return bandTree(tree);
+    const order = leafOrder(tree);
+    return {tree, remap: new Map(order.map(p => [p, p]))};
+}

@@ -20,7 +20,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
-import {ancestorSplit, bandTree, cloneTree, collapseSplit, dragSeparators, fitTree, focusTree,
+import {ancestorSplit, bandTree, cloneTree, preferRows, rowsFit, collapseSplit, dragSeparators, fitTree, focusTree,
     equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, validTree, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
@@ -121,7 +121,8 @@ class Carousel {
         for (const key of ['carousel-enabled', 'carousel-monitor', 'carousel-front-height',
             'carousel-front-scale', 'carousel-neighbor-width', 'carousel-split-ratio', 'gap',
             'carousel-vertical-monitor', 'carousel-vertical-front-height',
-            'carousel-vertical-vanish', 'focus-width', 'focus-height'])
+            'carousel-vertical-vanish', 'focus-width', 'focus-height', 'prefer-rows',
+            'prefer-rows-min-height'])
             on(this._settings, `changed::${key}`, queue);
         this.queueSync();
     }
@@ -323,7 +324,16 @@ class Carousel {
         }
         if (!this._fullSet.delete(key))
             this._fullSet.add(key);
+        this._refreshRows(key);
         this._safeSync();
+    }
+
+    // Groupe dont la place change (plein écran de Super+J) : les bandeaux
+    // préférés sont revus pour la nouvelle place (_setGroup). Rien pour une
+    // fenêtre seule.
+    _refreshRows(g) {
+        if (Array.isArray(g) && g.tree)
+            this._setGroup(g, g.tree, g.map((w, k) => ({win: w, path: g.paths[k]})));
     }
 
     // Jumeaux des fenêtres f et g, ou undefined.
@@ -357,8 +367,23 @@ class Carousel {
         // Carrousel vertical : des bandeaux seulement, jamais côte à côte
         // (demande de nzmonzmp du 2027-01-02). Un groupe arrivé d'ailleurs
         // ou restauré y devient une pile de rangées, dans l'ordre de lecture.
-        if (this.vertical) {
-            const bands = bandTree(tree);
+        // Ailleurs, bandeaux préférés (`prefer-rows`) tant que chaque rangée
+        // garde `prefer-rows-min-height` px dans la place du groupe : les
+        // fenêtres gardent toute la largeur (terminaux, pages).
+        let bands = this.vertical ? bandTree(tree)
+            : this._preferRows() && this._index >= 0
+                ? preferRows(tree, this._groupArea(g).height, this._settings.get_int('prefer-rows-min-height'))
+                : null;
+        // Comme pour toute coupure, les tailles minimales connues des
+        // fenêtres passent avant (fitTree) : des bandeaux où l'une ne
+        // tiendrait pas en hauteur laissent les colonnes.
+        if (bands && !this.vertical && bands.tree !== tree) {
+            const trial = Object.assign(cells.map(c => c.win),
+                {paths: cells.map(c => bands.remap.get(c.path) ?? c.path)});
+            if (!fitTree(cloneTree(bands.tree), '', this._groupArea(g), this._groupMins(trial)))
+                bands = null;
+        }
+        if (bands) {
             tree = bands.tree;
             cells = cells.map(c => ({win: c.win, path: bands.remap.get(c.path) ?? c.path}));
         }
@@ -369,6 +394,10 @@ class Carousel {
         g.paths = cells.map(c => c.path);
         if (!g.includes(g.focus))
             g.focus = g[0];
+    }
+
+    _preferRows() {
+        return this._settings.get_boolean('prefer-rows');
     }
 
     // Place du groupe : la place de devant, ou toute la zone de travail en
@@ -422,7 +451,11 @@ class Carousel {
         if (!c || c.front.is_fullscreen())
             return;
         // Carrousel vertical : Super+I coupe aussi en haut / bas (bandeaux).
-        if (this.vertical)
+        // Ailleurs aussi, bandeaux préférés, tant que le groupe agrandi tient
+        // en rangées assez hautes (`prefer-rows`) ; au-delà, des colonnes.
+        const n = (c.g?.length ?? 1) + 1;
+        if (this.vertical || (orient === 'v' && this._preferRows() &&
+            rowsFit(this._groupArea(c.g).height, n, this._settings.get_int('prefer-rows-min-height'))))
             orient = 'h';
         const {members, front} = c;
         const units = this._units(members);
@@ -677,8 +710,10 @@ class Carousel {
         g.focus = grp.focus;
         g.arriving = GLib.get_monotonic_time() + ARRIVE_US;
         this._twins.push(g);
-        if (grp.full)
+        if (grp.full) {
             this._fullSet.add(g);
+            this._refreshRows(g);
+        }
         const ws = global.workspace_manager.get_active_workspace();
         this._order = this._order.filter(w => !g.includes(w));
         const at = this._order.indexOf(this._lastFront.get(ws));
@@ -714,8 +749,10 @@ class Carousel {
         g.focus = g.includes(focus) ? focus : g[0];
         this._twins.push(g);
         g.forEach(w => this._fullSet.delete(w));
-        if (full)
+        if (full) {
             this._fullSet.add(g);
+            this._refreshRows(g);
+        }
         const first = Math.min(...g.map(w => this._order.indexOf(w)));
         const before = this._order.slice(0, first).filter(w => !g.includes(w)).length;
         const rest = this._order.filter(w => !g.includes(w));
