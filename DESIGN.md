@@ -960,6 +960,13 @@ switch ».
     Désactiver puis réactiver : journal sans erreur. `gjs -m tests/zone-tree.js` (suites
     égalisées, imbriquées à gauche ou à droite, sous-arbres de l'autre sens) passe.
 
+34. Même Shell, six fenêtres, carrousel vertical au défaut 0,8 : devant 1200 × 1510 à
+    y = 221 ; une voisine au-dessus et une au-dessous (≈ 165 × 206 px), le fond du haut
+    (≈ 100 × 125 px) contre la barre, et la fenêtre générique au fond du bas (100 × 125 px).
+    Journal sans erreur ; `gjs -m tests/carousel-geometry.js` (0,7 : trois étages ; 0,8 : deux)
+    passe. Okular 23.08, même Shell, A4 de test à 100 % (100 ppp ici) : 92 px de barres
+    au-dessus de la page, 4 au-dessous.
+
 ### Carrousel vertical (ajout du 2026-12-31)
 
 **Demande** (mot pour mot) : « sur l'écran de droite, je voudrais un carroussel vertical avec
@@ -974,10 +981,13 @@ sur l'écran de gauche avec un point de fuite sur légeremlent sur le cote droit
   carrousel paysage, le coupe : ses zones reviennent. Le défaut ne change donc rien pour qui
   ne pose pas la clé.
 - **Devant** : toute la largeur de la zone de travail, centrée en hauteur, à
-  `carousel-vertical-front-height` de la hauteur (0,7 par défaut depuis le 2027-01-01, demande
-  « sur le carroussel vertical utilise 70% de la hauteur totale » ; 0,5 avant ; de 0,3 à 0,9) :
-  1200 × 1322 sous la barre du haut d'un écran portrait 1200 × 1920 (zone de travail de
-  1888 px ; la part est celle de la zone de travail, pour ne pas passer sous la barre). `carousel-front-scale` ne s'y applique pas (la largeur
+  `carousel-vertical-front-height` de la hauteur (0,8 par défaut : 0,7 le 2027-01-01, demande
+  « sur le carroussel vertical utilise 70% de la hauteur totale », puis 0,8 le même jour après
+  un essai d'Okular sur une page A4 portrait, « je voudrais que l'on prennes plus de place en
+  hauteur encore » ; 0,5 avant ; de 0,3 à 0,9) : 1200 × 1510 sous la barre du haut d'un écran
+  portrait 1200 × 1920 (zone de travail de 1888 px ; la part est celle de la zone de travail,
+  pour ne pas passer sous la barre). Une page A4 à 100 % à 90 ppp (1056 px) et les barres
+  d'Okular (~100 px, mesurées dans le Shell sans écran) y tiennent avec de la marge. `carousel-front-scale` ne s'y applique pas (la largeur
   est déjà pleine).
 - **Miniatures** : les précédentes au-dessus, les suivantes au-dessous, comme le sens de
   `Super+O` (↑) et `Super+L` (↓). Trois étages de chaque côté : la voisine (la moitié de sa
@@ -985,7 +995,12 @@ sur l'écran de gauche avec un point de fuite sur légeremlent sur le cote droit
   l'intermédiaire, le fond contre le bord de l'écran ; chaque étage est 0,62 fois le
   précédent et en montre 70 % au-delà de lui. Les échelles sont calculées pour que les trois
   étages tiennent dans la place libre : 214, 132 et 82 px de large à 0,7 (283 px de chaque
-  côté ; 499, 309 et 192 px à 0,5 ; voisine au plus 0,6).
+  côté ; 499, 309 et 192 px à 0,5 ; voisine au plus 0,6). **Deux étages seulement** quand la
+  voisine passerait sous 0,15 de la fenêtre de devant avec trois (au-delà d'environ 0,75) :
+  à 0,8 (189 px de chaque côté), voisine de 161 × 202 px (101 px visibles) et fond de
+  100 × 125 px (88 px visibles), au lieu de 125, 77 et 48 px de large sur trois étages. On
+  dessine alors cinq fenêtres au plus, et la fenêtre générique prend le fond du bas à partir
+  de 6 (elle tient lieu de la 2ᵉ suivante et des suivantes).
   Ordre de remplissage : voisines (le dessous d'abord), intermédiaires, fond du bas, fond du
   haut ; **sept fenêtres au plus** sont dessinées (devant et six miniatures). À partir de 8,
   le fond du bas montre la **fenêtre générique** (trois points), qui tient lieu de la 3ᵉ

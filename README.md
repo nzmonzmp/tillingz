@@ -292,13 +292,16 @@ carrousel (`Super + C`).
 gsettings --schemadir ~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io/schemas \
   set org.gnome.shell.extensions.tillingz carousel-vertical-monitor 'DP-1'
 ```
-- **Devant** : sur toute la largeur de l'écran, centrée en hauteur, à 70 % de la hauteur de la
-  zone de travail par défaut (`carousel-vertical-front-height`, de 0,3 à 0,9) ; les miniatures
-  tiennent dans les 15 % de chaque côté.
+- **Devant** : sur toute la largeur de l'écran, centrée en hauteur, à 80 % de la hauteur de la
+  zone de travail par défaut (`carousel-vertical-front-height`, de 0,3 à 0,9 : assez pour une
+  page A4 à 100 % dans un lecteur de PDF sur un écran de 1920 px à 90 ppp) ; les miniatures
+  tiennent dans les 10 % de chaque côté.
 - **Miniatures** : les précédentes au-dessus, les suivantes au-dessous (`Super + O` ↑,
-  `Super + L` ↓), sur trois étages de chaque côté, de plus en plus petites vers les bords ; la
-  voisine dépasse de la moitié de sa hauteur. Sept fenêtres au plus sont dessinées ; à partir
-  de 8, le fond du bas montre la fenêtre générique à trois points.
+  `Super + L` ↓), de plus en plus petites vers les bords ; la voisine dépasse de la moitié de
+  sa hauteur. Trois étages de chaque côté quand la place le permet (sept fenêtres dessinées au
+  plus, fenêtre générique à trois points au fond du bas à partir de 8) ; deux seulement quand
+  la fenêtre de devant prend presque toute la hauteur, comme à 80 % (cinq fenêtres au plus,
+  fenêtre générique à partir de 6).
 - **Point de fuite** : un peu à droite du milieu (`carousel-vertical-vanish`, 0,1 de la largeur
   par défaut ; 0 au milieu, négatif à gauche) : plus une miniature est petite, plus elle s'en
   approche.

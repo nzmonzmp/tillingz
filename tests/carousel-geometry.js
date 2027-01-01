@@ -205,6 +205,22 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
         n1.width >= 200 && n2.width < n1.width && n3.width < n2.width, [n1, n2, n3]);
     check('vertical 0,7 : chaque étage dépasse du précédent, le fond contre le bord',
         n2.y + n2.height > n1.y + n1.height && near(n3.y + n3.height, 1920), [n1, n2, n3]);
+    // Défaut depuis le 2027-01-01 (deuxième demande) : 80 %. Trois étages y
+    // seraient trop petits : deux de chaque côté, plus grands.
+    const d8 = verticalGeometry(wa7, 0.8, 9, 0.1);
+    check('vertical 0,8 : devant 1200 × 1510, centrée', d8.front.height === 1510 &&
+        d8.front.y === 32 + 189, d8.front);
+    const v1 = rect(d8.slots[0].rect), v2 = rect(d8.more.rect);
+    check('vertical 0,8 : deux étages, voisine de 161 px, fond de 100 px contre le bord',
+        d8.slots.filter(Boolean).every(sl => sl.phi <= 1) && near(v1.width, 161) &&
+        near(v2.width, 100) && near(v2.y + v2.height, 1920), [v1, v2]);
+    const at8 = n => verticalGeometry(wa7, 0.8, n, 0.1);
+    const drawn8 = n => at8(n).slots.map((sl, i) => sl ? i + 1 : 0).filter(Boolean).join(',');
+    check('vertical 0,8 : 5 fenêtres, quatre miniatures sans fenêtre générique',
+        drawn8(5) === '1,2,3,4' && !at8(5).more, drawn8(5));
+    check('vertical 0,8 : 6 fenêtres, fenêtre générique pour 2 et 3',
+        drawn8(6) === '1,4,5' && at8(6).more.first === 2 && at8(6).more.count === 2, drawn8(6));
+    check('vertical 0,7 : trois étages gardés', d7.slots.some(sl => sl?.phi === 2), null);
     for (const h of [0.3, 0.9]) {
         const e = verticalGeometry(pa, h, 9, 0.1);
         const all = e.slots.filter(Boolean).map(sl => sl.rect).concat(e.more ? [e.more.rect] : []);
