@@ -867,6 +867,18 @@ switch ».
   carrousel, il n'y a pas de déplacement vers la gauche ou la droite : `Super+O/L` y font
   tourner le cercle, et le groupe tourne déjà d'un bloc. Une fenêtre d'un
   écran à zones part seule, comme avant (ses zones ne sont pas un groupe).
+- **Le plein écran suit la fenêtre d'un écran à l'autre** (demande du 2027-01-01, mot pour
+  mot : « quand une fenetre plein ecran change decran je veux conserver le plein ecran »). Ce
+  n'était pas mutter : c'était tillingz. Le plein écran de `Super+J` d'un carrousel partait
+  vers une zone (`_placeZone`) ou devant l'autre carrousel sans son état, et une fenêtre
+  maximisée d'un écran coupé en haut / bas allait dans une zone de l'écran voisin. Désormais,
+  par `Super+K / ←` et `Super+M / →`, elle arrive en plein écran : celui de `Super+J` dans un
+  carrousel (`adopt(win, full)`, et `_expand` vers un carrousel), maximisée sur un écran à
+  zones, avec pour zone d'avant celle par où elle est arrivée. Un groupe en plein écran le
+  reste dans l'autre carrousel. Le plein écran applicatif (`F11`) était déjà gardé par
+  `move_to_monitor` (mutter). Corrigé au passage : une fenêtre maximisée qui sortait vers
+  une zone pendant que la disposition changeait restait maximisée (`_reapplyAll` laisse les
+  fenêtres maximisées) ; `_placeZone` la place alors lui-même.
 - **Parts égales à chaque coupure** (demande du 2027-01-01, mot pour mot : « que je rajoute
   un split on met les proportions egales ») : une coupure (`Super+I` / `Super+U` dans la place
   de devant, `Super+I` / `Super+P` sur un écran à zones) ajoutée à côté d'autres coupures de
@@ -966,6 +978,17 @@ switch ».
     Journal sans erreur ; `gjs -m tests/carousel-geometry.js` (0,7 : trois étages ; 0,8 : deux)
     passe. Okular 23.08, même Shell, A4 de test à 100 % (100 ppp ici) : 92 px de barres
     au-dessus de la page, 4 au-dessous.
+
+35. Même Shell. Carrousel paysage, `Super+J` sur F3 puis `Super+K` : F3 en plein écran
+    dans le carrousel vertical (0, 32, 1200 × 1888) ; `Super+M` : plein écran du carrousel
+    paysage (1920 × 1080). Jumeaux F3 | F1 en plein écran, `Super+K` : le groupe pivoté
+    occupe tout l'écran portrait ; `Super+J` le rend à la place de devant. Écran portrait
+    rendu aux zones : F2 en plein écran de `Super+J`, `Super+K` : maximisée sur l'écran à zones
+    (zone `full`, zone d'avant `a`) ; `Super+L` : zone `b`, démaximisée (avant : zone `b` mais
+    restée maximisée) ; `Super+O` deux fois puis `Super+M` : plein écran du carrousel. F3 en
+    plein écran applicatif (`make_fullscreen`), `Super+K` puis `Super+M` : plein écran sur
+    chaque écran (1200 × 1920, puis 1920 × 1080). Désactiver puis réactiver : journal sans
+    erreur. Les deux tests gjs passent (rien de nouveau à y tester : tout est dans GNOME).
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

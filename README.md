@@ -157,7 +157,9 @@ dans les préférences.
 - Une zone sans voisine au-dessus (ou au-dessous) sur son écran passe **en plein écran**
   avec `↑` (ou `↓`) : `↑` depuis HAUT, `↓` depuis BAS, `↑` ou `↓` depuis GAUCHE ou DROITE.
   Depuis le plein écran, une flèche ramène dans la zone qui est de ce côté de l'écran, ou
-  dans la zone d'avant si toutes en sont.
+  dans la zone d'avant si toutes en sont. Si toutes les zones sont de ce côté et qu'il y a un
+  écran voisin (`Super + K` / `Super + M` sur un écran coupé en haut / bas), la fenêtre y
+  passe **en restant en plein écran**.
 - Une fenêtre maximisée autrement (double-clic sur la barre de titre…) compte comme plein
   écran.
 - Une fenêtre en **plein écran applicatif** (un jeu, une vidéo, `F11`) ne passe pas par
@@ -271,7 +273,10 @@ zones : ↑ ↓ font tourner le cercle, ← → passent d'un écran à l'autre. 
 d'application n'est pris : `Ctrl + Tab` reste aux onglets. En plein écran (`Super + J`, ou
 une application en plein écran), `Super + O` / `Super + L` font aussi tourner. Le plein écran
 de `Super + J` est propre à chaque fenêtre (ou paire de jumeaux) : la suivante arrive dans son
-propre état, et une fenêtre qui revient devant reprend le sien. Le bouton **agrandir** de la
+propre état, et une fenêtre qui revient devant reprend le sien. Il suit la fenêtre (ou son
+groupe) quand elle change d'écran par `Super + K / ←` ou `Super + M / →` : plein écran de
+l'autre carrousel, ou de l'écran à zones. Une application en plein écran (`F11`) le reste
+aussi. Le bouton **agrandir** de la
 barre de titre (ou un double-clic sur elle) fait comme `Super + J` : la fenêtre de devant passe
 en plein écran, et **restaurer** la rend au cercle.
 

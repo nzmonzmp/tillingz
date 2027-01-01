@@ -524,6 +524,11 @@ class Carousel {
         this._safeSync();
     }
 
+    // Vrai si la fenêtre (ou son groupe) est en plein écran de Super+J.
+    isFull(win) {
+        return this._fullSet.has(this._twinOf(win) ?? win);
+    }
+
     // Vrai si la fenêtre active fait partie d'un groupe.
     get twinned() {
         return !!this._twinOf(global.display.focus_window);
@@ -589,10 +594,15 @@ class Carousel {
 
     // Fenêtre envoyée sur l'écran du carrousel (par un raccourci de
     // déplacement ou la mémoire des fenêtres) : elle passe devant.
-    adopt(win) {
+    // `full` : elle arrive en plein écran de Super+J (elle l'était ailleurs).
+    adopt(win, full = false) {
         if (this.monitorIndex() < 0)
             return;
         this._bring(win);
+        if (full)
+            this._fullSet.add(win);
+        else
+            this._fullSet.delete(win);
         win.activate(global.get_current_time());
         this.queueSync();
     }
@@ -611,6 +621,8 @@ class Carousel {
         g.focus = grp.focus;
         g.arriving = GLib.get_monotonic_time() + ARRIVE_US;
         this._twins.push(g);
+        if (grp.full)
+            this._fullSet.add(g);
         const ws = global.workspace_manager.get_active_workspace();
         this._order = this._order.filter(w => !g.includes(w));
         const at = this._order.indexOf(this._lastFront.get(ws));
@@ -625,9 +637,10 @@ class Carousel {
         const g = this._twinOf(win);
         if (!g)
             return null;
+        const full = this._fullSet.has(g);
         this._twins = this._twins.filter(p => p !== g);
         this._fullSet.delete(g);
-        return {wins: [...g], paths: [...g.paths], tree: cloneTree(g.tree), focus: win};
+        return {wins: [...g], paths: [...g.paths], tree: cloneTree(g.tree), focus: win, full};
     }
 
     // Fenêtre amenée sur l'écran de ce carrousel, sans l'activer.
@@ -1455,8 +1468,17 @@ export class Carousels {
 
     // Fenêtre envoyée sur l'écran `index` (par défaut celui du carrousel
     // paysage) : elle entre dans son cercle, devant.
-    adopt(win, index = this.main.monitorIndex()) {
-        this.at(index)?.adopt(win);
+    adopt(win, index = this.main.monitorIndex(), full = false) {
+        this.at(index)?.adopt(win, full);
+    }
+
+    isFull(win) {
+        return !!this.of(win)?.isFull(win);
+    }
+
+    // Fenêtre qui quitte son carrousel : il oublie son plein écran.
+    release(win) {
+        this.of(win)?._fullSet.delete(win);
     }
 
     adoptGroup(grp, index, rotate) {

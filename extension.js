@@ -1639,8 +1639,18 @@ export default class TillingzExtension extends Extension {
         const tree = this._layout(mon, ws);
         const p = normalizePath(tree, path);
         const entry = this._track(win, mon.connector, p, prev);
-        if (this._saveLayout(mon, tree, ws, win) || entry.connector !== mon.connector)
+        // Sortie du plein écran : si la disposition change, _reapplyAll,
+        // qui replace les fenêtres, laisse les fenêtres maximisées où elles
+        // sont ; celle-ci est donc placée ici, dans la nouvelle disposition.
+        const wasFull = isMaximizedAny(win) || win.is_fullscreen();
+        if (this._saveLayout(mon, tree, ws, win) || entry.connector !== mon.connector) {
+            if (wasFull && entry.connector === mon.connector && this._tracked.get(win) === entry) {
+                const t = this._layout(mon, ws);
+                const q = normalizePath(t, entry.zone);
+                this._place(win, this._zones(mon, t).find(z => z.path === q).rect);
+            }
             return;
+        }
         this._place(win, this._zones(mon, tree).find(z => z.path === p).rect);
     }
 
@@ -2255,9 +2265,11 @@ export default class TillingzExtension extends Extension {
 
     // -------------------------------------------------------------- actions
 
+    // Plein écran sur l'écran `mon` ; sur l'écran d'un carrousel, celui de
+    // Super+J (toute la zone de travail), devant.
     _expand(win, mon, prev) {
         if (this._carousel?.owns(mon.index)) {
-            this._carousel.adopt(win, mon.index);
+            this._carousel.adopt(win, mon.index, true);
             return;
         }
         this._track(win, mon.connector, 'full', prev);
@@ -2349,7 +2361,10 @@ export default class TillingzExtension extends Extension {
                 const candidates = this._allZones().filter(z => z.mon.index !== index);
                 const target = nearestInDirection(mon.workArea, candidates, dir, ref, tol);
                 if (target) {
-                    this._placeZone(win, target.mon, target.path);
+                    // Elle change d'écran : elle y reste en plein écran
+                    // (demande du 2027-01-01), et en sortira vers la zone
+                    // par où elle est arrivée.
+                    this._expand(win, target.mon, target.path);
                     return;
                 }
             }
@@ -2387,9 +2402,17 @@ export default class TillingzExtension extends Extension {
         const candidates = this._allZones().filter(z => z.mon.index !== index);
         const target = nearestInDirection(mon.workArea, candidates, dir,
             center(win.get_frame_rect()), tol);
+        // En plein écran de Super+J, elle le garde sur l'écran d'arrivée
+        // (demande du 2027-01-01) : plein écran de l'autre carrousel, ou de
+        // l'écran à zones.
+        const full = !!target && this._carousel.isFull(win);
         const grp = target ? this._carousel.takeGroup(win) : null;
+        if (target && !grp)
+            this._carousel.release(win);
         if (grp)
             this._moveGroup(grp, mon, target);
+        else if (target && full)
+            this._expand(win, target.mon, target.path);
         else if (target)
             this._placeZone(win, target.mon, target.path);
         return target ? undefined : false;
@@ -2408,6 +2431,7 @@ export default class TillingzExtension extends Extension {
     _moveGroup(grp, from, target) {
         const rotate = isPortrait(from.workArea) !== isPortrait(target.mon.workArea);
         if (this._carousel.owns(target.mon.index)) {
+            // Un groupe en plein écran de Super+J le reste.
             this._carousel.adoptGroup(grp, target.mon.index, rotate);
             return;
         }
