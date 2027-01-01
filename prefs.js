@@ -33,8 +33,8 @@ const SHORTCUTS = [
     ['focus-down', 'Focus sur la fenêtre du bas'],
     ['focus-right', 'Focus sur la fenêtre de droite'],
     ['carousel-toggle', 'Activer / couper le carrousel'],
-    ['carousel-next', 'Carrousel : la suivante devant (en plus de Super+O)'],
-    ['carousel-previous', 'Carrousel : la précédente devant (en plus de Super+L)'],
+    ['carousel-next', 'Carrousel de l\'écran actif : la suivante devant (comme Super+L)'],
+    ['carousel-previous', 'Carrousel de l\'écran actif : la précédente devant (comme Super+O)'],
     ['carousel-swap-previous', 'Carrousel : la fenêtre de devant remonte (en plus de Super+P)'],
     ['carousel-swap-next', 'Carrousel : la fenêtre de devant descend (en plus de Super+Maj+P)'],
 ];

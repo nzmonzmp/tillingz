@@ -72,6 +72,7 @@ Avant toute modification, la valeur d'origine est ajoutée à
 | Espace de travail précédent / suivant (`Super+Alt+←` / `→`) | retirés ; `Super+PgPréc/PgSuiv` et `Ctrl+Alt+←/→` restent |
 | Vue d'ensemble haut / bas (`Super+Alt+↑` / `↓`) | retirés ; `Super` et `Super+A` restent |
 | Changer de configuration d'écrans (`Super+P`) | `Super+P` retiré ; la touche `XF86Display` reste |
+| Changer d'application (`Super+Tab` / `Super+Maj+Tab`) | retirés (ils font tourner le carrousel) ; `Alt+Tab` reste |
 
 Par ailleurs, **tant que l'extension est active**, le collage natif de GNOME aux bords de
 l'écran (`org.gnome.mutter edge-tiling`) est coupé, car tillingz le remplace. Il est
@@ -137,6 +138,7 @@ split. Les flèches marchent aussi.
 | Focus vers la fenêtre ↑ / ← / ↓ / → | `Super + Alt + O / K / L / M` | `Super + Alt + ↑ / ← / ↓ / →` |
 | Bascule plein écran / position précédente | `Super + J` | — |
 | Activer / couper le carrousel | `Super + C` | — |
+| Faire tourner le carrousel de l'écran qui a le focus (suivante / précédente) | `Super + Tab` / `Super + Maj + Tab` | — |
 
 `O K L M` veulent dire haut, gauche, bas, droite partout, avec ou sans `Maj` et `Ctrl`.
 Sur l'écran d'un carrousel, `Super + O` / `Super + L` font tourner le cercle (il n'y a rien
@@ -256,8 +258,8 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 
 | Action | Raccourci |
 |---|---|
-| La suivante passe devant | `Super + L` (↓) |
-| La précédente passe devant | `Super + O` (↑) |
+| La suivante passe devant | `Super + L` (↓), `Super + Tab` |
+| La précédente passe devant | `Super + O` (↑), `Super + Maj + Tab` |
 | Plein écran ↔ cercle (fenêtre de devant) | `Super + J` |
 | Sortir la fenêtre de devant (ou son groupe) vers l'écran voisin | `Super + K` (`Super + ←`) / `Super + M` (`Super + →`) |
 | Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
@@ -267,6 +269,12 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 | Déplacer un séparateur de la place de devant | `Super + Maj + K / M` (vertical), `Super + Maj + O / L` (horizontal) |
 | Remonter la fenêtre de devant d'une place (échange avec la précédente) | `Super + P` |
 | Activer / couper le carrousel | `Super + C` |
+
+`Super + Tab` / `Super + Maj + Tab` font tourner le carrousel de l'écran qui a le focus,
+même quand la fenêtre active n'est pas dans le cercle (une boîte de dialogue, une fenêtre en
+plein écran d'application) : le focus reste sur cet écran. Sur un écran sans carrousel (à
+zones), ils ne font rien. Sans fenêtre active, c'est l'écran du pointeur qui compte.
+`install.sh` les retire au changement d'application de GNOME, qui les a par défaut.
 
 Ce sont les raccourcis habituels de tillingz, qui changent de sens sur cet écran sans
 zones : ↑ ↓ font tourner le cercle, ← → passent d'un écran à l'autre. Aucun raccourci

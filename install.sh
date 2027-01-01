@@ -94,6 +94,11 @@ remove_binding org.gnome.desktop.wm.keybindings switch-to-workspace-right '<Supe
 remove_binding org.gnome.shell.keybindings shift-overview-up '<Super><Alt>Up'
 remove_binding org.gnome.shell.keybindings shift-overview-down '<Super><Alt>Down'
 remove_binding org.gnome.mutter.keybindings switch-monitor '<Super>p'
+# Super+Tab / Super+Maj+Tab font tourner le carrousel (carousel-next / -previous) ;
+# le changement d'application garde Alt+Tab s'il l'a.
+remove_binding org.gnome.desktop.wm.keybindings switch-applications '<Super>Tab'
+remove_binding org.gnome.desktop.wm.keybindings switch-applications-backward '<Shift><Super>Tab'
+remove_binding org.gnome.desktop.wm.keybindings switch-applications-backward '<Super><Shift>Tab'
 
 # Le verrouillage doit garder un raccourci.
 if [ "$(gsettings get org.gnome.settings-daemon.plugins.media-keys screensaver)" = "@as []" ]; then

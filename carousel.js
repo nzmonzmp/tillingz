@@ -1427,10 +1427,14 @@ export class Carousels {
         return win ? this.at(win.get_monitor()) : null;
     }
 
-    // Carrousel de la fenêtre active, sinon de l'écran courant.
+    // Carrousel de l'écran qui a le focus : celui de la fenêtre active, même
+    // hors du cercle ; sans fenêtre active, celui du pointeur. Une fenêtre
+    // active sur un écran à zones ne donne aucun carrousel (et non celui du
+    // pointeur) : Super+Tab y ferait sauter le focus sur l'autre écran
+    // (demande du 2027-01-01).
     _current() {
-        return this.of(global.display.focus_window) ??
-            this.at(global.display.get_current_monitor());
+        const win = global.display.focus_window;
+        return this.at(win ? win.get_monitor() : global.display.get_current_monitor());
     }
 
     // Écran du carrousel paysage (cible « carousel » des règles de placement).

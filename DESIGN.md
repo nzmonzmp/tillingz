@@ -253,6 +253,7 @@ doivent être des clés GSettings (`as`) modifiables.
 | `Super+H` | `org.gnome.desktop.wm.keybindings minimize` | Pas utilisé par tillingz, à laisser |
 | `Super+←/→/↑/↓` | extension `tiling-assistant` (`tile-left-half`, `tile-right-half`, `tile-maximize`, `restore-window`) | **Désactiver tiling-assistant** : `gnome-extensions disable tiling-assistant@ubuntu.com` |
 | `Super+Maj+flèches` | `move-to-monitor-*` | Pas touché |
+| `Super+Tab`, `Super+Maj+Tab` | `org.gnome.desktop.wm.keybindings switch-applications` (`['<Super>Tab']`), `switch-applications-backward` (`['<Shift><Super>Tab']`) | **Retirés par `install.sh`** (2027-01-01) : ils font tourner le carrousel. `Alt+Tab` reste (`switch-windows` sur la machine). |
 | `Super+Alt+flèches` | `org.gnome.desktop.wm.keybindings switch-to-workspace-left/right` (←/→), `org.gnome.shell.keybindings shift-overview-up/down` (↑/↓) | **Retirés par `install.sh`** : le focus de tillingz les utilise. Les espaces de travail restent sur `Super+PgPréc/PgSuiv` et `Ctrl+Alt+←/→` ; la vue d'ensemble garde `Super` et `Super+A`. |
 
 Libres sur la machine : `Super+Maj+O/K/L/M` (vérifié le 2026-12-11), `Super+U`, `Super+J`, `Super+K`, et `Super+L` depuis le déplacement du verrouillage. `Super+Y` affiche la grille. `Super+Ctrl+O/K/L/M` (échange dans un groupe du carrousel) et `Super+Maj+P` (hors de tillingz) sont libres aussi (lu le 2027-01-01 : `gsettings list-recursively`, raccourcis personnels, paintz, Solaar ; `Super+Ctrl` n'y sert qu'avec des chiffres).
@@ -614,9 +615,20 @@ dynamique ».
   entrer une fenêtre). Sur le Corne : pouce gauche sur Super, annulaire droit sur `O`
   (rangée du haut) ou `L` (rangée de repos), sur la couche de base, sans changer de couche :
   le geste « Super + lettre » recommandé au §3, avec les réflexes des flèches de la couche
-  Nav. Super est réservé au gestionnaire de fenêtres : aucune application ne le perd. Des
-  raccourcis propres (`carousel-next`, `carousel-previous`, vides par défaut) permettent
-  d'en ajouter d'autres.
+  Nav. Super est réservé au gestionnaire de fenêtres : aucune application ne le perd.
+- **Tourner depuis l'écran : `Super+Tab` / `Super+Maj+Tab`** (demande du 2027-01-01 :
+  « je voudrais que nav+tab et nav+shift tab fasse tourner les carroussels, plus pratiques
+  que double tap, nav+tab fait changer le focus sur lautre ecran », puis « je ne veux plus
+  utiliser les vrai alt+tab » ; le Corne envoie Super+Tab pour Nav + Tab). Défauts de
+  `carousel-next` (la suivante, comme `Super+L`) et `carousel-previous` (la précédente,
+  comme `Super+O`). Ils visent le carrousel de **l'écran qui a le focus** : celui de la
+  fenêtre active, même hors du cercle ; sans fenêtre active, celui du pointeur. Une fenêtre
+  active sur un écran à zones ne donne aucun carrousel, et le raccourci ne fait rien (et non
+  le carrousel du pointeur : avant, la façade `Carousels` y retombait, et le focus sautait
+  sur l'autre écran). GNOME les prend pour `switch-applications(-backward)` :
+  `install.sh` les en retire ; `Alt+Tab` reste au changement de fenêtre. Le saut de focus
+  d'`Alt+Tab` vers l'autre écran vient de GNOME, pas de tillingz : le sélecteur suit l'ordre
+  d'usage de tout l'espace de travail, tous écrans confondus.
 - **Plein écran ↔ cercle : `Super+J`**, la bascule plein écran déjà connue de tillingz :
   index droit sur la rangée de repos, et le même raccourci revient au cercle, comme demandé.
 - **Jumeaux : `Super+I`** (demandes du 2026-12-29 : « un raccourci clavier permet de mettre
@@ -989,6 +1001,15 @@ switch ».
     plein écran applicatif (`make_fullscreen`), `Super+K` puis `Super+M` : plein écran sur
     chaque écran (1200 × 1920, puis 1920 × 1080). Désactiver puis réactiver : journal sans
     erreur. Les deux tests gjs passent (rien de nouveau à y tester : tout est dans GNOME).
+
+36. Même Shell, `switch-applications(-backward)` vidés comme par `install.sh`, cinq fenêtres
+    dans le carrousel vertical, deux dans le paysage. `Super+Tab` : la suivante passe devant,
+    `Super+Maj+Tab` : la précédente ; le focus reste sur l'écran. Focus dans le paysage,
+    pointeur sur l'écran portrait : c'est le paysage qui tourne (et l'inverse). Carrousel
+    vertical coupé, focus sur l'écran portrait rendu aux zones, pointeur sur le paysage :
+    `Super+Tab` et `Super+Maj+Tab` ne font rien, le focus ne bouge pas (avant : le carrousel
+    du pointeur tournait, et le focus sautait sur l'autre écran). Journal sans erreur ; les
+    deux tests gjs passent (rien de nouveau à y tester : le choix de l'écran est dans GNOME).
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

@@ -105,9 +105,9 @@
       <summary>Activer / couper le carrousel</summary>
     </key>
     <key name="carousel-next" type="as">
-      <default><![CDATA[[]]]></default>
+      <default><![CDATA[['<Super>Tab']]]></default>
       <summary>Carrousel : la fenêtre suivante passe devant</summary>
-      <description>En plus de move-up (Super+O), qui fait de même quand la fenêtre active est dans le carrousel.</description>
+      <description>Fait tourner le carrousel de l'écran qui a le focus (celui de la fenêtre active, même hors du cercle ; sans fenêtre active, celui du pointeur), comme move-down (Super+L) quand la fenêtre active est dans le carrousel. Sur un écran sans carrousel, ne fait rien. Super+Tab est aussi le défaut de switch-applications dans GNOME : le libérer.</description>
     </key>
     <key name="carousel-swap-previous" type="as">
       <default><![CDATA[[]]]></default>
@@ -120,9 +120,9 @@
       <description>En plus de unsplit-horizontal par sa touche P (Super+Maj+P), qui fait de même quand la fenêtre active est dans un carrousel. Elle échange sa place avec la suivante (à droite dans le carrousel paysage, au-dessous dans le vertical) et reste devant ; un groupe de la place de devant descend d'un bloc.</description>
     </key>
     <key name="carousel-previous" type="as">
-      <default><![CDATA[[]]]></default>
+      <default><![CDATA[['<Super><Shift>Tab']]]></default>
       <summary>Carrousel : la fenêtre précédente passe devant</summary>
-      <description>En plus de move-down (Super+L), qui fait de même quand la fenêtre active est dans le carrousel.</description>
+      <description>Fait tourner le carrousel de l'écran qui a le focus dans l'autre sens, comme move-up (Super+O) quand la fenêtre active est dans le carrousel. Sur un écran sans carrousel, ne fait rien. Super+Maj+Tab est aussi le défaut de switch-applications-backward dans GNOME : le libérer.</description>
     </key>
 
     <!-- Réglages -->
