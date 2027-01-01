@@ -423,7 +423,8 @@ ignore un moment les demandes de taille (Firefox qui reprend sa taille après av
 maximisé) n'est pas prise pour une application qui refuse.
 
 tillingz retient l'application, la zone et la taille minimale, jamais le titre ni le
-contenu des fenêtres.
+contenu des fenêtres (la restauration des carrousels garde seulement une empreinte des
+titres).
 
 ### Règles de placement
 
@@ -469,6 +470,47 @@ la première qui vaut range la fenêtre.
   un titre fixé à son lancement (Terminator : `-T`, que les titres posés par le shell ne
   remplacent pas).
 
+### Restauration des carrousels
+
+Réglage `carousel-restore` (vrai par défaut ; sans effet tant que le carrousel est coupé).
+Pendant la session, tillingz écrit l'état des carrousels dans un fichier, deux secondes
+après chaque changement : pour chaque fenêtre du cercle, son application (son fichier
+`.desktop`), son carrousel et son écran, sa place dans le cercle, son plein écran de
+`Super + J` ; pour chaque carrousel, la fenêtre de devant, les groupes de la place de devant
+et leurs séparateurs, et celui qui avait le focus. À l'ouverture de la session suivante :
+
+- **chaque application est relancée une fois**, même si elle avait plusieurs fenêtres, sauf :
+  celles qui sont déjà lancées à l'ouverture de la session (un fichier de
+  `~/.config/autostart` ou des dossiers `autostart` du système, reconnu par son id ou par le
+  programme de sa commande) ; celles qui tournent déjà ; celles de `carousel-restore-exclude`
+  (défaut `['steam']`, les jeux lancés par Steam) ; une fenêtre qui était en plein écran
+  applicatif (un jeu) ; une application sans fichier `.desktop` ;
+- **chaque fenêtre qui apparaît reprend sa place**, dans le bon carrousel, avant les règles
+  de placement et la mémoire des fenêtres : une fenêtre de la même application, reconnue par
+  son titre s'il est le même qu'avant, sinon dans l'ordre d'apparition. Une application qui
+  pose d'abord un titre générique (Firefox) change de place quand son vrai titre arrive,
+  dans les 20 s. Les groupes se refont quand leurs fenêtres sont revenues ; la fenêtre de
+  devant reste devant pendant que les autres arrivent ;
+- **l'attente dure au plus une minute** : une fenêtre qui ne revient pas est abandonnée, sans
+  rien bloquer ; un groupe se refait avec celles qui sont là.
+
+**Sous Wayland, seule l'application est relancée, jamais le contenu d'une fenêtre** : ni les
+onglets, ni le document, ni le dossier ou la commande d'un terminal. C'est l'application qui
+rouvre (ou non) ce qu'elle avait ; une fenêtre qu'elle ne rouvre pas n'est pas recréée. Un
+terminal lancé à l'ouverture de session avec un titre fixé (`terminator -T Orgue`) retrouve sa
+place ; un terminal ouvert à la main ne revient pas.
+
+Après un verrouillage de l'écran, l'ordre des cercles, la fenêtre de devant et les groupes
+sont repris de la même façon, sans rien relancer.
+
+Le fichier : `$TILLINGZ_ETAT` s'il est défini (dans l'environnement de GNOME Shell), sinon
+`~/.local/state/tillingz/etat.json`. Il garde les ids d'applications et une empreinte
+(SHA-256 tronquée) des titres, jamais les titres eux-mêmes. Une fenêtre fermée y reste 30 s :
+en fin de session, les fenêtres se ferment une à une avant l'arrêt du Shell, et l'état d'avant
+reste entier. Un carrousel sans écran (écran débranché) garde son état d'avant. Le journal dit
+ce qui est relancé ou non :
+`journalctl -o cat /usr/bin/gnome-shell | grep restauration`.
+
 ### Zone active agrandie
 
 Réglage `focus-ratio` (0 par défaut : coupé). Sur les écrans à zones (pas celui du
@@ -508,6 +550,8 @@ disponibles :
 - **Carrousel** : l'activer, choisir son écran (automatique : l'écran paysage le plus à
   gauche), la hauteur et l'agrandissement de la fenêtre de devant, et la largeur des deux
   voisines ;
+- **Carrousel** : aussi la restauration des carrousels à l'ouverture de la session
+  (`carousel-restore`) et les applications jamais relancées (`carousel-restore-exclude`) ;
 - **Carrousel vertical** : son écran (aucun par défaut), la hauteur de la fenêtre de devant et
   le décalage du point de fuite ;
 - **Disposition** : aussi la zone active agrandie (`focus-ratio`) ;
@@ -545,6 +589,12 @@ gsettings --schemadir schemas set org.gnome.shell.extensions.tillingz \
 - Les dispositions suivent les espaces de travail par leur rang. Après une reconnexion,
   l'espace n° 3 reprend la disposition qu'avait l'espace n° 3, même si ce n'est plus le
   même travail. Les places mémorisées des fenêtres retiennent aussi ce rang.
+- **Restauration des carrousels** : seules les applications sont relancées, pas le contenu
+  de leurs fenêtres (Wayland). Deux fenêtres d'une même application au même titre (ou sans
+  titre reconnaissable) reprennent les places dans l'ordre où elles s'ouvrent, et peuvent
+  s'échanger. Seules les fenêtres de l'espace de travail actif retrouvent leur place. Une
+  fermeture de session qui dure plus de 30 s après la fermeture des fenêtres peut en perdre
+  dans l'état.
 - Une zone se coupe toujours en deux : trois colonnes égales demandent d'ajuster un
   séparateur à la main.
 
@@ -559,6 +609,8 @@ dans un GNOME Shell sans écran, sans toucher à la session en cours, sont dans
 | `metadata.json`, `extension.js` | l'extension (module ESM, GNOME 46 à 50) |
 | `carousel.js` | les carrousels (paysage et vertical) |
 | `carousel-geometry.js` | leur géométrie, sans GNOME (`gjs -m tests/carousel-geometry.js`) |
+| `restore.js` | la restauration des carrousels (état écrit, applications relancées, fenêtres remises) |
+| `restore-state.js` | l'état gardé et sa fusion, sans GNOME (`gjs -m tests/restore-state.js`) |
 | `zone-tree.js` | l'arbre des zones, pour les écrans et la place de devant, sans GNOME (`gjs -m tests/zone-tree.js`) |
 | `prefs.js` | fenêtre de préférences (libadwaita) |
 | `schemas/…gschema.xml` | réglages et raccourcis |

@@ -1036,6 +1036,91 @@ switch ».
     passe (ordre de gauche à droite quel que soit le numéro des écrans, boucle, sans écran
     courant).
 
+### Restauration des carrousels (ajout du 2027-01-01)
+
+**Demande** (mot pour mot) : « quand je me relog, jaimerai que les carrousels relance les
+fenetres ouvertes dans le dernier etat recuperable connu ».
+
+**Ce qui est possible sous Wayland** : un compositeur ne peut pas recréer la fenêtre d'un
+client, ni lui demander son contenu. tillingz relance donc **l'application**, et range les
+fenêtres qu'elle ouvre. Ce qu'elles montrent (onglets, document, dossier et commande d'un
+terminal) dépend de l'application seule. C'est dit dans le README et dans les préférences.
+
+- **L'état** (`restore.js`, `_snapshot`) : pour chaque carrousel (`main`, `vertical`), son
+  connecteur, ses fenêtres dans l'ordre du cercle (`_order`) avec l'id de l'application
+  (`Shell.WindowTracker`, sinon `wm_class:…`), une empreinte du titre (SHA-256, 16 caractères :
+  reconnaître une fenêtre sans garder ce qu'elle montre), le plein écran de `Super+J` et le
+  plein écran applicatif ; la fenêtre de devant ; les groupes (fenêtres, zones, arbre, fenêtre
+  active, plein écran) ; le carrousel qui avait le focus. Écrit 2 s après chaque `_sync` qui le
+  change (écriture atomique, `GLib.file_set_contents`), et tout de suite quand l'extension
+  s'arrête (verrouillage) : une déconnexion ou un plantage perd au plus 2 s.
+- **Fin de session** : les fenêtres se ferment une à une avant que le Shell ne s'arrête ; écrire
+  ce que l'on voit alors viderait l'état. Une fenêtre fermée reste donc 30 s dans l'état, à sa
+  place, avec ses groupes et la fenêtre de devant (`mergeList`, `mergeGroups` de
+  `restore-state.js`, testés sans GNOME). Aucun signal sûr de fin de session n'existe pour une
+  extension (`gnome-session-quit --no-prompt` n'ouvre pas le dialogue du Shell) : ce délai est la
+  garde, et non une écoute de la fin de session. Une fenêtre qui change d'écran ou de carrousel
+  n'est pas retenue ; un carrousel sans écran garde son état d'avant.
+- **Où** : `TILLINGZ_ETAT`, sinon `$XDG_STATE_HOME/tillingz/etat.json`
+  (`~/.local/state/tillingz/etat.json`), hors de tout dépôt et hors de dconf (il change toutes
+  les quelques secondes). Aucun secret, pas de titre.
+- **Relance** (seulement à la première activation pendant le démarrage du Shell,
+  `Main.layoutManager._startingUp`, 1,5 s après) : une fois par application attendue, par
+  `Shell.App.launch`. Pas relancées : les applications de l'autostart (id du fichier, ou
+  programme de la commande `Exec`, après `env VAR=…` et le dossier : `terminator`, `firefox`
+  d'un snap, `signal-desktop`), celles qui tournent déjà, celles de `carousel-restore-exclude`
+  (id ou programme ; défaut `steam`), celles dont une fenêtre était en plein écran applicatif
+  (un jeu), celles sans `.desktop`. Le journal dit chaque choix.
+- **Retour des fenêtres** : une fenêtre qui s'ouvre (`_restore`) prend, avant les règles de
+  placement et la mémoire des fenêtres, la première place attendue de son application au même
+  titre, sinon la première dans l'ordre (carrousel de son écran d'abord) ; elle est envoyée sur
+  l'écran de son carrousel (`_bring`), que l'autre carrousel lui laisse 3 s (`elsewhere`). Elle
+  entre dans le cercle à son rang (`rankInsert`). Une fenêtre revenue sous un titre générique
+  est suivie 20 s : son vrai titre lui donne la place attendue à ce titre, libre ou tenue par
+  une autre fenêtre revenue sans son titre (elles échangent ; Firefox : Gmail et l'Agenda). Un
+  groupe se refait (`restoreGroup`) quand toutes ses fenêtres sont dans le cercle.
+- **Fenêtre de devant** : les fenêtres qui reviennent prennent le focus d'elles-mêmes en
+  s'ouvrant ; la fenêtre de devant enregistrée reste devant (`pinned`) jusqu'à un geste de
+  l'utilisateur dans ce carrousel (rotation, clic, raccourci, focus donné à une fenêtre ouverte
+  depuis plus de 5 s). Un focus pris d'elle-même par une fenêtre cachée lui est rendu. À la fin,
+  la fenêtre de devant du carrousel qui avait le focus le reprend, si l'utilisateur ne l'a pas
+  donné ailleurs.
+- **Attente bornée** : 60 s à l'ouverture de la session, 5 s après un verrouillage ; fin plus
+  tôt quand tout est revenu. Une fenêtre qui ne revient pas est abandonnée ; un groupe se refait
+  avec celles qui sont là (deux au moins, `pruneGroup`).
+- **Verrouillage** : l'extension est désactivée puis réactivée ; l'ordre des cercles et les
+  groupes, perdus jusqu'ici, sont repris par le même chemin, sans rien relancer.
+- **Réglages** : `carousel-restore` (vrai par défaut : sans effet tant que `carousel-enabled`
+  est faux, qui l'est par défaut ; faux : rien n'est écrit ni relancé) et
+  `carousel-restore-exclude`.
+
+**Choix faits seul** (à confirmer par nzmonzmp, voir `.etat-agent.md`) : rien d'autre exclu que
+Steam ; un terminal ouvert à la main ne revient pas (pas de relance de terminator, lancé par
+l'autostart) ; les fenêtres des écrans à zones ne sont pas relancées (la demande parle des
+carrousels).
+
+**Critère d'acceptation** (vérifié le 2027-01-01 dans le Shell 46 sans écran, écrans virtuels
+1200 × 1920 à gauche et 1920 × 1080, carrousel vertical sur l'écran portrait, deux sessions
+de suite avec le même dossier d'état)
+
+38. Session 1 : dans le carrousel paysage, P3, P2, P1 | Calculatrice (un groupe), P3 devant ;
+    dans le vertical, P4 et l'Éditeur de texte, devant, en plein écran de `Super+J`, focus
+    dessus. Le fichier d'état le dit en 2 s. Les quatre fenêtres P fermées : 4 s plus tard,
+    l'état a toujours ses 6 fenêtres, son groupe et P3 devant. Shell arrêté d'un coup. Session 2,
+    un fichier autostart pour la Calculatrice : le journal dit « Calculator non relancée (lancée
+    par l'ouverture de session) », « TextEditor relancée », « win.py non relancée (sans fichier
+    .desktop) ». P4, P2, la Calculatrice puis P3, P1 ouverts à la main (ouverts sur l'écran
+    portrait) : au bout de 8 s, le paysage a P3, P2, P1 | Calculatrice (cadres 600 + 600), P3
+    devant, le vertical P4 et l'Éditeur en plein écran, focus sur l'Éditeur ; « restauration
+    finie (0 fenêtre(s) non revenue(s)) ». P2 et P4 ouverts sous le titre « Gen » puis
+    renommés 2,5 s après : chacune reprend sa place. P3 et P1 jamais rouverts : restauration
+    finie au bout de 60 s, « 2 fenêtre(s) non revenue(s) », pas de groupe, état réduit à ce
+    qui est là. Extension désactivée puis réactivée : ordre, groupe et devant inchangés, rien
+    relancé. `carousel-restore` faux : le fichier n'est plus écrit. Journal sans erreur ;
+    `gjs -m tests/restore-state.js` passe. Non vérifiés : une vraie reconnexion sur poseidon
+    (Firefox, Terminator, Signal, Nautilus lancés par gnome-session), la fenêtre des
+    préférences.
+
 ### Carrousel vertical (ajout du 2026-12-31)
 
 **Demande** (mot pour mot) : « sur l'écran de droite, je voudrais un carroussel vertical avec
@@ -1193,8 +1278,14 @@ de GNOME.
 - **Installation de développement** : lien symbolique du dépôt vers
   `~/.local/share/gnome-shell/extensions/tillingz@nzmonzmp.github.io`. Sous Wayland, une
   nouvelle extension n'est chargée qu'**après une déconnexion puis une reconnexion**.
-- **Tests sans Shell** : `gjs -m tests/carousel-geometry.js` (géométrie du carrousel) et
-  `gjs -m tests/zone-tree.js` (arbre des zones, pour les écrans et la place de devant).
+- **Tests sans Shell** : `gjs -m tests/carousel-geometry.js` (géométrie du carrousel),
+  `gjs -m tests/zone-tree.js` (arbre des zones, pour les écrans et la place de devant) et
+  `gjs -m tests/restore-state.js` (état gardé des carrousels).
+- **Clients du Shell sans écran** : les lancer avec un environnement entièrement exporté
+  (`XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY` retiré). Piège :
+  sous zsh, `env $ENV cmd` ne découpe pas `$ENV`, et le client s'ouvre alors dans la **vraie
+  session**. Arrêter aussi les démons que la session de test a lancés (gvfs, portails,
+  evolution : même `XDG_RUNTIME_DIR`), sinon ils restent.
 - **Journaux** : `journalctl -f -o cat /usr/bin/gnome-shell`.
 - **Activer / désactiver** : `gnome-extensions enable|disable tillingz@nzmonzmp.github.io`.
   **Ne jamais activer dans la vraie session sans l'accord de l'utilisateur.**

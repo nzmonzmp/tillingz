@@ -210,6 +210,20 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('carousel-neighbor-width', neighborWidth, 'value', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(neighborWidth);
+        const restore = new Adw.SwitchRow({
+            title: 'Rouvrir les fenêtres des carrousels à l\'ouverture de la session',
+            subtitle: 'Relance chaque application une fois, puis remet ses fenêtres à leur place. Seule l\'application est relancée, pas le contenu des fenêtres. État dans ~/.local/state/tillingz/etat.json',
+        });
+        settings.bind('carousel-restore', restore, 'active', Gio.SettingsBindFlags.DEFAULT);
+        carousel.add(restore);
+        const restoreExclude = new Adw.EntryRow({
+            title: 'Jamais relancées (id d\'application ou programme, séparés par des virgules)',
+            show_apply_button: true,
+            text: settings.get_strv('carousel-restore-exclude').join(', '),
+        });
+        restoreExclude.connect('apply', () => settings.set_strv('carousel-restore-exclude',
+            restoreExclude.text.split(',').map(x => x.trim()).filter(Boolean)));
+        carousel.add(restoreExclude);
         let carouselMonitor = null;
         const fillCarouselMonitor = monitors => {
             if (carouselMonitor)

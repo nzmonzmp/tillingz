@@ -221,6 +221,16 @@
       <summary>Place de la première coupure verticale (jumeaux) de la place de devant d'un carrousel</summary>
       <description>Super+I (split-vertical) sur une fenêtre seule devant un carrousel la met côte à côte avec la suivante (jumeaux), séparées à cette place. Déplacer ce séparateur d'un groupe de deux fenêtres (Super+Maj+K/M, souris, Super+U) l'enregistre ici pour les jumeaux suivants ; chaque groupe garde ensuite ses propres séparateurs.</description>
     </key>
+    <key name="carousel-restore" type="b">
+      <default>true</default>
+      <summary>Rouvrir les fenêtres des carrousels à l'ouverture de la session</summary>
+      <description>Avec le carrousel actif (carousel-enabled), l'état des carrousels (application de chaque fenêtre, écran, place dans le cercle, fenêtre de devant, groupes, plein écran de Super+J) est écrit dans un fichier peu après chaque changement : TILLINGZ_ETAT, sinon ~/.local/state/tillingz/etat.json. À l'ouverture de la session suivante, chaque application est relancée une fois (sauf celles lancées par l'ouverture de session, déjà lancées ou exclues par carousel-restore-exclude) et chaque fenêtre qui revient dans la minute reprend sa place. Sous Wayland, seule l'application est relancée, pas le contenu de ses fenêtres. Faux : rien n'est écrit ni relancé.</description>
+    </key>
+    <key name="carousel-restore-exclude" type="as">
+      <default>['steam']</default>
+      <summary>Applications jamais relancées par la restauration des carrousels</summary>
+      <description>Id d'application (avec ou sans .desktop) ou programme lancé (premier mot de sa commande, sans dossier). Leurs fenêtres reprennent quand même leur place si l'application est ouverte autrement. Défaut : steam (les jeux lancés par Steam).</description>
+    </key>
     <key name="carousel-pointer-follows" type="b">
       <default>false</default>
       <summary>Le pointeur suit la fenêtre active du carrousel</summary>

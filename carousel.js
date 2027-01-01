@@ -21,7 +21,7 @@ import St from 'gi://St';
 
 import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
 import {ancestorSplit, cloneTree, collapseSplit, dragSeparators, fitTree,
-    equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, withNode} from './zone-tree.js';
+    equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, validTree, withNode} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -187,6 +187,17 @@ class Carousel {
         return index >= 0 && index === this.monitorIndex();
     }
 
+    // Nom du carrousel dans l'état gardé d'une session à l'autre (restore.js).
+    get role() {
+        return this.vertical ? 'vertical' : 'main';
+    }
+
+    // Geste de l'utilisateur dans ce carrousel : la fenêtre de devant
+    // retenue par la restauration ne l'est plus.
+    _unpin() {
+        this._ext._restorer?.unpin(this);
+    }
+
     // Fenêtre qui fait (ou va faire) partie du cercle.
     isMember(win) {
         return this._inRing(win) && !win.is_fullscreen();
@@ -279,6 +290,7 @@ class Carousel {
     // précédente. Des jumeaux tournent ensemble, comme un seul membre.
     rotate(step) {
         const {members, front} = this._members();
+        this._unpin();
         const units = this._units(members);
         if (units.length < 2)
             return;
@@ -293,6 +305,7 @@ class Carousel {
     // sort et prend la place de devant ; Super+J l'y remet.
     toggleFull() {
         const {front} = this._members();
+        this._unpin();
         if (!front)
             return;
         const key = this._twinOf(front) ?? front;
@@ -383,6 +396,7 @@ class Carousel {
     // groupe n'y tiendraient plus à leur taille minimale.
     cut(orient) {
         const c = this._frontCell();
+        this._unpin();
         if (!c || c.front.is_fullscreen())
             return;
         const {members, front} = c;
@@ -427,6 +441,7 @@ class Carousel {
     // réduit à une fenêtre est défait.
     unsplit(orient) {
         const c = this._frontCell();
+        this._unpin();
         if (!c?.g)
             return;
         const {g, path} = c;
@@ -491,6 +506,7 @@ class Carousel {
     // taille minimale ; rien hors d'un groupe ni sans voisine.
     swapZone(dir) {
         const c = this._frontCell();
+        this._unpin();
         if (!c?.g)
             return;
         const {g, front} = c;
@@ -541,6 +557,7 @@ class Carousel {
     // reste devant. Ce n'est pas une rotation.
     swap(step) {
         const {members, front} = this._members();
+        this._unpin();
         const units = this._units(members);
         if (!front || units.length < 2)
             return;
@@ -598,6 +615,7 @@ class Carousel {
     adopt(win, full = false) {
         if (this.monitorIndex() < 0)
             return;
+        this._unpin();
         this._bring(win);
         if (full)
             this._fullSet.add(win);
@@ -614,6 +632,7 @@ class Carousel {
     adoptGroup(grp, rotate) {
         if (this.monitorIndex() < 0)
             return;
+        this._unpin();
         grp.wins.forEach(w => this._bring(w));
         const tree = rotate ? rotateTree(grp.tree) : cloneTree(grp.tree);
         const g = [];
@@ -641,6 +660,32 @@ class Carousel {
         this._twins = this._twins.filter(p => p !== g);
         this._fullSet.delete(g);
         return {wins: [...g], paths: [...g.paths], tree: cloneTree(g.tree), focus: win, full};
+    }
+
+    // Groupe rendu par la restauration (restore.js) : les fenêtres `wins`,
+    // déjà dans le cercle, rangées dans les zones `paths` de l'arbre `tree`,
+    // côte à côte dans l'ordre du cercle, sans rien activer. Refusé si l'une
+    // n'est pas dans le cercle, est déjà dans un groupe ou en plein écran
+    // applicatif, ou si l'arbre ne va pas avec les zones.
+    restoreGroup(wins, paths, tree, focus, full) {
+        if (wins.length < 2 || !validTree(tree) ||
+            leafOrder(tree).length !== paths.length || !paths.every(p => leafOrder(tree).includes(p)) ||
+            wins.some(w => !this._order.includes(w) || this._twinOf(w) || w.is_fullscreen()))
+            return false;
+        const g = [];
+        this._setGroup(g, cloneTree(tree), wins.map((w, k) => ({win: w, path: paths[k]})));
+        g.focus = g.includes(focus) ? focus : g[0];
+        this._twins.push(g);
+        g.forEach(w => this._fullSet.delete(w));
+        if (full)
+            this._fullSet.add(g);
+        const first = Math.min(...g.map(w => this._order.indexOf(w)));
+        const before = this._order.slice(0, first).filter(w => !g.includes(w)).length;
+        const rest = this._order.filter(w => !g.includes(w));
+        rest.splice(before, 0, ...g);
+        this._order = rest;
+        this.queueSync();
+        return true;
     }
 
     // Fenêtre amenée sur l'écran de ce carrousel, sans l'activer.
@@ -687,22 +732,26 @@ class Carousel {
         const pending = w => ext._probes?.has(w) ||
             ext._pendingFrames?.has(w.get_compositor_private());
         const wins = ws.list_windows().filter(w => this._inRing(w) && !w.minimized &&
-            !pending(w) && !ext._tracked?.has(w));
+            !pending(w) && !ext._tracked?.has(w) && !ext._restorer?.elsewhere(this, w));
         this._order = this._order.filter(w => w.get_compositor_private());
         const mru = global.display.get_tab_list(Meta.TabList.NORMAL, ws);
         // Les nouvelles fenêtres entrent dans le cercle juste après celle de
         // devant : la précédente les ramène à elle.
         const fresh = wins.filter(w => !this._order.includes(w))
             .sort((p, q) => mru.indexOf(q) - mru.indexOf(p));
+        // Une fenêtre rendue par la restauration retrouve son rang (restore.js).
         for (const w of fresh) {
+            const back = ext._restorer?.insertAt(this, this._order, w) ?? -1;
             const at = this._order.indexOf(this._lastFront.get(ws));
-            this._order.splice(at < 0 ? this._order.length : at + 1, 0, w);
+            this._order.splice(back >= 0 ? back : at < 0 ? this._order.length : at + 1, 0, w);
         }
         const members = this._order.filter(w => wins.includes(w));
         const focus = global.display.focus_window;
-        const front = members.includes(focus)
+        // Pendant la restauration, la fenêtre qui était devant y reste tant
+        // que l'utilisateur n'a pas choisi une fenêtre de ce cercle.
+        const front = ext._restorer?.pinned(this, members, focus) ?? (members.includes(focus)
             ? focus
-            : mru.find(w => members.includes(w)) ?? members[0] ?? null;
+            : mru.find(w => members.includes(w)) ?? members[0] ?? null);
         return {index, ws, members, front};
     }
 
@@ -860,6 +909,7 @@ class Carousel {
         this._lastFront.set(ws, front);
         this._restack();
         this._queueRecheck();
+        this._ext._restorer?.touch();
     }
 
     // Bouton agrandir / restaurer de la barre de titre (ou double-clic,
@@ -1172,6 +1222,7 @@ class Carousel {
                 clone._kind = kind;
                 clone.set_pivot_point(0, 0);
                 clone.connect('button-press-event', () => {
+                    this._unpin();
                     u.lead.activate(global.get_current_time());
                     return Clutter.EVENT_STOP;
                 });
@@ -1254,6 +1305,7 @@ class Carousel {
                 return dot;
             });
             more.connect('button-press-event', () => {
+                this._unpin();
                 more._first?.activate(global.get_current_time());
                 return Clutter.EVENT_STOP;
             });

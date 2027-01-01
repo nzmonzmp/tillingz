@@ -16,6 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Carousels} from './carousel.js';
+import {Restorer} from './restore.js';
 import {DIRECTIONS, ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
     dragSeparators, equalizeRun, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
     isPortrait, monitorCycle, nearestInDirection, nodeArea, nodeAt, normalizePath, rotateTree, round3, treeLeaves, validTree, withNode}
@@ -70,6 +71,10 @@ let rulesClosed = false;
 // Applications dont une fenêtre s'est déjà ouverte pendant la fenêtre des
 // règles : seules leurs fenêtres suivantes voient leur titre suivi.
 const rulesApps = new Set();
+// Restauration des carrousels : les applications ne sont relancées qu'à la
+// première activation, pendant le démarrage du Shell (ouverture de la
+// session), jamais après un verrouillage.
+let restoreStarted = false;
 // Une fenêtre qui reste plus grande que sa zone de plus que ça (en pixels),
 // après les réessais, a refusé la taille : c'est sa taille minimale.
 const REFUSE_TOLERANCE = 4;
@@ -214,12 +219,21 @@ export default class TillingzExtension extends Extension {
         });
 
         this._carousel = new Carousels(this, {isMaximized, isMaximizedAny, maximize, unmaximize});
+        // Avant les carrousels : leur première mise en place reconnaît déjà
+        // les fenêtres revenues.
+        const atLogin = !restoreStarted && !!Main.layoutManager._startingUp;
+        restoreStarted = true;
+        this._restorer = new Restorer(this, this._carousel, atLogin);
+        this._restorer.enable();
         this._carousel.enable();
 
         this._refreshConnectors();
     }
 
     disable() {
+        // L'état des carrousels est écrit avant qu'ils ne s'arrêtent.
+        this._restorer?.disable();
+        this._restorer = null;
         this._carousel?.disable();
         this._carousel = null;
 
@@ -2023,6 +2037,10 @@ export default class TillingzExtension extends Extension {
             return;
         // Plein écran applicatif (un jeu) : laissé à l'application.
         if (!this._isManageable(win) || this._tracked.has(win) || win.is_fullscreen())
+            return;
+        // Une fenêtre qui revient à sa place dans un carrousel (restauration
+        // de la session d'avant) y va, avant les règles de placement.
+        if (this._restorer?.claimNew(win))
             return;
         // Une règle de placement passe avant la mémoire des fenêtres, mais
         // seulement pour les fenêtres ouvertes au début de la session.
