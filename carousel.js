@@ -121,7 +121,7 @@ class Carousel {
         for (const key of ['carousel-enabled', 'carousel-monitor', 'carousel-front-height',
             'carousel-front-scale', 'carousel-neighbor-width', 'carousel-split-ratio', 'gap',
             'carousel-vertical-monitor', 'carousel-vertical-front-height',
-            'carousel-vertical-vanish', 'focus-area'])
+            'carousel-vertical-vanish', 'focus-width', 'focus-height'])
             on(this._settings, `changed::${key}`, queue);
         this.queueSync();
     }
@@ -380,18 +380,18 @@ class Carousel {
         }));
     }
 
-    // Zone de la dernière fenêtre active du groupe (`focus-area` > 0), ou
-    // null : comme sur un écran à zones, elle couvre cette part de la place
-    // du groupe (focusTree).
+    // Zone de la dernière fenêtre active du groupe (`focus-width` ou
+    // `focus-height` > 0), ou null : comme sur un écran à zones, elle a ces
+    // parts de la largeur et de la hauteur de la place du groupe (focusTree).
     _focusPath(g) {
         const k = g.indexOf(g.focus);
-        return this._settings.get_double('focus-area') > 0 && k >= 0 ? g.paths[k] : null;
+        return this._ext._focusOn() && k >= 0 ? g.paths[k] : null;
     }
 
     // Arbre affiché du groupe : g.tree, zone active agrandie comprise.
     _shownTree(g) {
         const path = this._focusPath(g);
-        return path === null ? g.tree : focusTree(g.tree, path, this._settings.get_double('focus-area'));
+        return path === null ? g.tree : focusTree(g.tree, path, this._ext._focusShares());
     }
 
     // Cadre de chaque fenêtre du groupe posé sur `area` : Map fenêtre → cadre.
@@ -593,7 +593,7 @@ class Carousel {
         if (Math.abs(f.width - placed.width) <= 1 && Math.abs(f.height - placed.height) <= 1)
             return; // déplacée, pas redimensionnée
         // Zone active agrandie : le geste part de l'arbre affiché ; les
-        // séparateurs de son chemin règlent `focus-area`, les autres sont
+        // séparateurs de son chemin règlent `focus-width` / `focus-height`, les autres sont
         // recopiés dans l'arbre gardé (comme sur un écran à zones).
         const fpath = this._focusPath(g);
         const before = cloneTree(this._shownTree(g));

@@ -8,8 +8,8 @@
 
 import System from 'system';
 
-import {ancestorSplit, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusAreaOf, focusShare,
-    focusTree, groupRects, leafOrder, isPortrait, pathDepth, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
+import {ancestorSplit, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusShare, focusShareOf,
+    focusTree, groupRects, leafOrder, isPortrait, pathCounts, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -191,70 +191,66 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
     check('un seul écran : rien', same(monitorCycle([land], 0, 1), []), null);
 }
 
-// Zone active agrandie (`focus-area`) : la zone active couvre la part
-// demandée de la surface, les autres se partagent le reste.
+// Zone active agrandie (`focus-width` 0,6, `focus-height` 0,7) : la zone
+// active a ces parts de la largeur et de la hauteur, les autres se
+// partagent le reste.
 {
-    const scr = {x: 0, y: 0, width: 1920, height: 1080};
-    const surf = r => r.width * r.height / (scr.width * scr.height);
-    const leaf = (t, p) => treeLeaves(t, scr).find(l => l.path === p).raw;
-    const near = (v, w, eps = 0.002) => Math.abs(v - w) <= eps;
+    const land = {x: 0, y: 0, width: 1920, height: 1080};
+    const port = {x: 0, y: 0, width: 1200, height: 1920};
+    const sh = {v: 0.6, h: 0.7};
+    const leaf = (t, p, a = land) => treeLeaves(t, a).find(l => l.path === p).raw;
+    const near = (v, w, eps = 1.5) => Math.abs(v - w) <= eps;
 
-    // Une fenêtre seule : rien à répartir.
-    check('fenêtre seule : arbre inchangé', same(focusTree({}, '', 0.8), {}), focusTree({}, '', 0.8));
+    check('fenêtre seule : arbre inchangé', same(focusTree({}, '', sh), {}), focusTree({}, '', sh));
 
-    // Deux fenêtres côte à côte : 80 % / 20 % de la largeur.
+    // Écran paysage, deux colonnes : 60 % / 40 % de la largeur.
     const two = cut({}, '', 'v');
-    const t2 = focusTree(two, 'a', 0.8);
-    check('deux colonnes, focus à gauche : 80 % de la largeur',
-        leaf(t2, 'a').width === 1536 && leaf(t2, 'b').width === 384, [leaf(t2, 'a'), leaf(t2, 'b')]);
-    const t2b = focusTree(two, 'b', 0.8);
-    check('deux colonnes, focus à droite : 80 % à droite', leaf(t2b, 'b').width === 1536, leaf(t2b, 'b'));
+    const t2 = focusTree(two, 'a', sh);
+    check('deux colonnes, focus à gauche : 60 % de la largeur',
+        leaf(t2, 'a').width === 1152 && leaf(t2, 'b').width === 768, [leaf(t2, 'a'), leaf(t2, 'b')]);
+    check('deux colonnes, focus à droite : 60 % à droite', leaf(focusTree(two, 'b', sh), 'b').width === 1152, null);
     check('arbre d\'origine non modifié', two.ratio === 0.5, two);
 
-    // Trois colonnes [A | (B | C)] : même sens, surface = largeur.
+    // Écran portrait, deux rangées : 70 % / 30 % de la hauteur.
+    const rows = cut({}, '', 'h');
+    const tr = focusTree(rows, 'b', sh);
+    check('deux rangées, focus en bas : 70 % de la hauteur',
+        leaf(tr, 'b', port).height === 1344 && leaf(tr, 'a', port).height === 576, [leaf(tr, 'a', port), leaf(tr, 'b', port)]);
+
+    // Trois colonnes [A | (B | C)] : 60 % de la largeur pour chacune.
     const three = cut(two, 'b', 'v');
     for (const p of ['a', 'ba', 'bb']) {
-        const t = focusTree(three, p, 0.8);
-        check(`trois colonnes, focus ${p} : 80 % de la surface`, near(surf(leaf(t, p)), 0.8), surf(leaf(t, p)));
-        const rest = ['a', 'ba', 'bb'].filter(q => q !== p).reduce((x, q) => x + surf(leaf(t, q)), 0);
-        check(`trois colonnes, focus ${p} : les autres se partagent 20 %`, near(rest, 0.2), rest);
+        const t = focusTree(three, p, sh);
+        check(`trois colonnes, focus ${p} : 60 % de la largeur`, near(leaf(t, p).width, 1152), leaf(t, p));
+        const rest = ['a', 'ba', 'bb'].filter(q => q !== p).reduce((x, q) => x + leaf(t, q).width, 0);
+        check(`trois colonnes, focus ${p} : les autres se partagent 40 %`, near(rest, 768), rest);
     }
-    const t3 = focusTree(three, 'ba', 0.8);
-    check('trois colonnes, focus au milieu : toute la hauteur', leaf(t3, 'ba').height === 1080, leaf(t3, 'ba'));
-    const t3a = focusTree(three, 'a', 0.8);
+    const t3a = focusTree(three, 'a', sh);
     check('trois colonnes, focus à gauche : les deux autres gardent leurs proportions',
         near(leaf(t3a, 'ba').width, leaf(t3a, 'bb').width, 1), [leaf(t3a, 'ba'), leaf(t3a, 'bb')]);
 
-    // Grille 2 × 2 : 80 % de la surface, soit 89,4 % de la largeur et de la hauteur.
+    // Grille 2 × 2 : 60 % de la largeur et 70 % de la hauteur.
     const grid = cut(cut(cut({}, '', 'v'), 'a', 'h'), 'b', 'h');
-    const tg = focusTree(grid, 'ab', 0.8);
-    const g = leaf(tg, 'ab');
-    check('grille 2 × 2 : 80 % de la surface', near(surf(g), 0.8), surf(g));
-    check('grille 2 × 2 : 89,4 % de la largeur et de la hauteur',
-        near(g.width / 1920, Math.sqrt(0.8)) && near(g.height / 1080, Math.sqrt(0.8)), g);
-    check('grille 2 × 2 : 80 % n\'est pas 80 % de la largeur', g.width > 0.85 * 1920, g);
+    check('séparateurs du chemin par sens', same(pathCounts(grid, 'ab'), {v: 1, h: 1}), pathCounts(grid, 'ab'));
+    const g = leaf(focusTree(grid, 'ab', sh), 'ab');
+    check('grille 2 × 2 : 60 % de la largeur, 70 % de la hauteur',
+        g.width === 1152 && near(g.height, 756), g);
 
-    // Arbre plus profond : colonne + rangées + colonnes (profondeur 3).
-    const deep = cut(cut(cut({}, '', 'v'), 'b', 'h'), 'bb', 'v');
-    check('profondeur du chemin', pathDepth(deep, 'bba') === 3 && pathDepth(deep, 'a') === 1,
-        [pathDepth(deep, 'bba'), pathDepth(deep, 'a')]);
-    const td = focusTree(deep, 'bba', 0.8);
-    check('profondeur 3 : 80 % de la surface', near(surf(leaf(td, 'bba')), 0.8), surf(leaf(td, 'bba')));
-    const total = treeLeaves(td, scr).reduce((x, l) => x + surf(l.raw), 0);
-    check('profondeur 3 : toute la surface couverte', near(total, 1), total);
-
-    // Réglage coupé (0) : arbre inchangé.
-    check('focus-area à 0 : coupures réglées gardées', same(focusTree(three, 'ba', 0), three), focusTree(three, 'ba', 0));
+    // Un sens coupé (0) : ses coupures réglées restent.
+    const half = focusTree(grid, 'ab', {v: 0, h: 0.7});
+    check('largeur coupée : séparateur vertical inchangé, hauteur à 70 %',
+        half.ratio === 0.5 && near(leaf(half, 'ab').height, 756), half);
+    check('les deux coupés : arbre inchangé', same(focusTree(three, 'ba', {v: 0, h: 0}), three), null);
 
     // Part de chaque séparateur et geste inverse.
-    check('part d\'un séparateur : 0,8 seul, racine carrée à deux',
-        near(focusShare(0.8, 1), 0.8, 1e-9) && near(focusShare(0.8, 2), Math.sqrt(0.8), 1e-9), null);
-    check('geste : surface retrouvée depuis la part', near(focusAreaOf(focusShare(0.7, 3), 3), 0.7, 1e-9), null);
+    check('part d\'un séparateur : 0,6 seul, racine carrée à deux',
+        Math.abs(focusShare(0.6, 1) - 0.6) < 1e-9 && Math.abs(focusShare(0.6, 2) - Math.sqrt(0.6)) < 1e-9, null);
+    check('geste : part retrouvée', Math.abs(focusShareOf(focusShare(0.7, 3), 3) - 0.7) < 1e-9, null);
 
-    // Tailles minimales avant la surface (fitTree après focusTree).
-    const tm = focusTree(two, 'a', 0.8);
-    fitTree(tm, '', scr, new Map([['a', {width: 100, height: 100}], ['b', {width: 600, height: 100}]]));
-    check('taille minimale de la voisine : elle passe avant', leaf(tm, 'b').width >= 600, leaf(tm, 'b'));
+    // Tailles minimales avant la part (fitTree après focusTree).
+    const tm = focusTree(two, 'a', sh);
+    fitTree(tm, '', land, new Map([['a', {width: 100, height: 100}], ['b', {width: 1000, height: 100}]]));
+    check('taille minimale de la voisine : elle passe avant', leaf(tm, 'b').width >= 1000, leaf(tm, 'b'));
 }
 
 if (failed) {
