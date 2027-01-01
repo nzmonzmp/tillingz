@@ -18,7 +18,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Carousels} from './carousel.js';
 import {DIRECTIONS, ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
     dragSeparators, equalizeRun, equalizeTree, fitTree, insetRect, isLeaf, leafAt,
-    isPortrait, nearestInDirection, nodeArea, nodeAt, normalizePath, rotateTree, round3, treeLeaves, validTree, withNode}
+    isPortrait, monitorCycle, nearestInDirection, nodeArea, nodeAt, normalizePath, rotateTree, round3, treeLeaves, validTree, withNode}
     from './zone-tree.js';
 
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
@@ -337,6 +337,16 @@ export default class TillingzExtension extends Extension {
             'focus-left': () => this._focusDirection('left'),
             'focus-down': () => this._focusDirection('down'),
             'focus-right': () => this._focusDirection('right'),
+            // Nav+Tab du clavier de nzmonzmp (demande du 2027-01-01) : le
+            // focus passe à l'écran suivant, de gauche à droite.
+            'focus-monitor-next': () => {
+                this._focusMonitor(1);
+                return false;
+            },
+            'focus-monitor-previous': () => {
+                this._focusMonitor(-1);
+                return false;
+            },
             'carousel-toggle': () => {
                 this._settings.set_boolean('carousel-enabled',
                     !this._settings.get_boolean('carousel-enabled'));
@@ -2292,6 +2302,31 @@ export default class TillingzExtension extends Extension {
         const tol = 2 * this._settings.get_int('gap') + 2;
         const target = nearestInDirection(src, candidates, dir, center(src), tol);
         target?.win.activate(global.get_current_time());
+    }
+
+    // Super+Ctrl+Tab (`step` 1) / Super+Ctrl+Maj+Tab (-1) : le focus passe à
+    // l'écran suivant (précédent) de gauche à droite, et revient au premier
+    // après le dernier. Sur l'écran d'un carrousel, il va à sa fenêtre de
+    // devant ; ailleurs, à la dernière fenêtre active de l'écran. Aucune
+    // fenêtre ne bouge. Un écran sans fenêtre est sauté.
+    _focusMonitor(step) {
+        const n = global.display.get_n_monitors();
+        const rects = [];
+        for (let i = 0; i < n; i++)
+            rects.push(rectOf(global.display.get_monitor_geometry(i)));
+        const win = global.display.focus_window;
+        const current = win ? win.get_monitor() : global.display.get_current_monitor();
+        const workspace = global.workspace_manager.get_active_workspace();
+        const mru = global.display.get_tab_list(Meta.TabList.NORMAL, workspace)
+            .filter(w => !w.minimized && w.showing_on_its_workspace());
+        for (const index of monitorCycle(rects, current, step)) {
+            const target = this._carousel?.frontOn(index) ??
+                mru.find(w => w.get_monitor() === index);
+            if (target) {
+                target.activate(global.get_current_time());
+                return;
+            }
+        }
     }
 
     // Règles, déduites de la géométrie des zones :

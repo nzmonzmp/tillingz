@@ -99,6 +99,16 @@
       <default><![CDATA[['<Super><Alt>m', '<Super><Alt>Right']]]></default>
       <summary>Focus sur la fenêtre de droite</summary>
     </key>
+    <key name="focus-monitor-next" type="as">
+      <default><![CDATA[['<Super><Control>Tab']]]></default>
+      <summary>Focus sur l'écran suivant, de gauche à droite</summary>
+      <description>Après le dernier écran, revient au premier. Sur l'écran d'un carrousel, le focus va à sa fenêtre de devant ; ailleurs, à la dernière fenêtre active de l'écran. Aucune fenêtre ne bouge ; un écran sans fenêtre est sauté.</description>
+    </key>
+    <key name="focus-monitor-previous" type="as">
+      <default><![CDATA[['<Super><Control><Shift>Tab']]]></default>
+      <summary>Focus sur l'écran précédent, de droite à gauche</summary>
+      <description>Le sens inverse de focus-monitor-next.</description>
+    </key>
 
     <key name="carousel-toggle" type="as">
       <default><![CDATA[['<Super>c']]]></default>

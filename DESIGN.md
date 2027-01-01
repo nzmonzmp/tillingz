@@ -619,7 +619,8 @@ dynamique ».
 - **Tourner depuis l'écran : `Super+Tab` / `Super+Maj+Tab`** (demande du 2027-01-01 :
   « je voudrais que nav+tab et nav+shift tab fasse tourner les carroussels, plus pratiques
   que double tap, nav+tab fait changer le focus sur lautre ecran », puis « je ne veux plus
-  utiliser les vrai alt+tab » ; le Corne envoie Super+Tab pour Nav + Tab). Défauts de
+  utiliser les vrai alt+tab » ; le Corne envoyait alors Super+Tab pour Nav + Tab, puis pour
+  Sym + Tab, Nav + Tab passant au changement d'écran ci-dessous). Défauts de
   `carousel-next` (la suivante, comme `Super+L`) et `carousel-previous` (la précédente,
   comme `Super+O`). Ils visent le carrousel de **l'écran qui a le focus** : celui de la
   fenêtre active, même hors du cercle ; sans fenêtre active, celui du pointeur. Une fenêtre
@@ -629,6 +630,19 @@ dynamique ».
   `install.sh` les en retire ; `Alt+Tab` reste au changement de fenêtre. Le saut de focus
   d'`Alt+Tab` vers l'autre écran vient de GNOME, pas de tillingz : le sélecteur suit l'ordre
   d'usage de tout l'espace de travail, tous écrans confondus.
+- **Changer d'écran : `Super+Ctrl+Tab` / `Super+Ctrl+Maj+Tab`** (demande du 2027-01-01, mot
+  pour mot : « sym+tab fait tourner le carroussel (comme super+o/l sur ecran gauche) nav+tab
+  fait changer le focus pour l'ecran suivant gauche-droite »). Le Corne envoie Super+Tab pour
+  Sym + Tab (la rotation ci-dessus, inchangée) et Super+Ctrl+Tab pour Nav + Tab (zmk-config).
+  Raccourcis `focus-monitor-next` / `focus-monitor-previous` : le focus passe à l'écran
+  suivant (précédent) **de gauche à droite**, par la position des écrans et non par leur
+  numéro chez mutter, et revient au premier après le dernier (`monitorCycle` de
+  `zone-tree.js`, testé sans GNOME). Sur l'écran d'un carrousel, il va à sa fenêtre de devant
+  (celle que montre le cercle) ; sur un écran à zones, à la dernière fenêtre active de
+  l'écran. Aucune fenêtre ne bouge. Un écran sans fenêtre visible est sauté (et non un focus
+  perdu sur le bureau). Sans fenêtre active, l'écran de départ est celui du pointeur. Libres
+  dans GNOME 46 sur la machine (lu le 2027-01-01 : `switch-panels` est `Ctrl+Alt+Tab`,
+  aucun raccourci personnel ni de paintz ou Solaar sur Tab) : rien à libérer.
 - **Plein écran ↔ cercle : `Super+J`**, la bascule plein écran déjà connue de tillingz :
   index droit sur la rangée de repos, et le même raccourci revient au cercle, comme demandé.
 - **Jumeaux : `Super+I`** (demandes du 2026-12-29 : « un raccourci clavier permet de mettre
@@ -1010,6 +1024,17 @@ switch ».
     `Super+Tab` et `Super+Maj+Tab` ne font rien, le focus ne bouge pas (avant : le carrousel
     du pointeur tournait, et le focus sautait sur l'autre écran). Journal sans erreur ; les
     deux tests gjs passent (rien de nouveau à y tester : le choix de l'écran est dans GNOME).
+
+37. (Vérifié le 2027-01-01 dans le Shell 46 sans écran, écran portrait à gauche, paysage à
+    droite, touches tapées par un clavier virtuel.) Deux fenêtres dans le carrousel paysage,
+    une dans une zone de l'autre écran.
+    `Super+Ctrl+Tab` depuis le carrousel : le focus va à la fenêtre de l'autre écran ;
+    encore : il revient à la fenêtre de devant du carrousel (pas à l'autre fenêtre du
+    cercle). `Super+Ctrl+Maj+Tab` : même aller-retour. Aucune fenêtre ne change de place ni
+    de taille. Fenêtre de l'autre écran réduite : `Super+Ctrl+Tab` ne fait rien. `Super+Tab`
+    fait toujours tourner le carrousel. Journal sans erreur ; `gjs -m tests/zone-tree.js`
+    passe (ordre de gauche à droite quel que soit le numéro des écrans, boucle, sans écran
+    courant).
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

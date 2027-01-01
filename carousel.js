@@ -1437,6 +1437,12 @@ export class Carousels {
         return this.at(win ? win.get_monitor() : global.display.get_current_monitor());
     }
 
+    // Fenêtre de devant du carrousel de l'écran `index`, ou null (pas de
+    // carrousel, cercle vide). Pour focus-monitor-next / -previous.
+    frontOn(index) {
+        return this.at(index)?._members().front ?? null;
+    }
+
     // Écran du carrousel paysage (cible « carousel » des règles de placement).
     monitorIndex() {
         return this.main.monitorIndex();

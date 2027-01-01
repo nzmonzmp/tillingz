@@ -32,6 +32,8 @@ const SHORTCUTS = [
     ['focus-left', 'Focus sur la fenêtre de gauche'],
     ['focus-down', 'Focus sur la fenêtre du bas'],
     ['focus-right', 'Focus sur la fenêtre de droite'],
+    ['focus-monitor-next', 'Focus sur l\'écran suivant (de gauche à droite, en boucle)'],
+    ['focus-monitor-previous', 'Focus sur l\'écran précédent'],
     ['carousel-toggle', 'Activer / couper le carrousel'],
     ['carousel-next', 'Carrousel de l\'écran actif : la suivante devant (comme Super+L)'],
     ['carousel-previous', 'Carrousel de l\'écran actif : la précédente devant (comme Super+O)'],

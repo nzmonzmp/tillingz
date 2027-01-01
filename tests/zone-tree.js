@@ -9,7 +9,7 @@
 import System from 'system';
 
 import {ancestorSplit, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, groupRects, leafOrder,
-    isPortrait, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
+    isPortrait, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -171,6 +171,24 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
     equalizeRun(h, 'aa');
     check('suite sous une coupure de l\'autre sens : seule elle est égalisée',
         h.ratio === 0.8 && h.a.ratio === 0.667 && h.a.a.ratio === 0.5, h);
+}
+
+// Focus d'écran en écran (Super+Ctrl+Tab), de gauche à droite : poseidon a
+// le paysage (HDMI-2) à gauche et le portrait (DP-1) à droite ; les indices
+// de mutter ne suivent pas forcément cet ordre.
+{
+    const land = {x: 0, y: 0, width: 1920, height: 1080};
+    const port = {x: 1920, y: 0, width: 1200, height: 1920};
+    check('deux écrans : suivant depuis la gauche', same(monitorCycle([port, land], 1, 1), [0]), monitorCycle([port, land], 1, 1));
+    check('deux écrans : suivant depuis la droite revient à gauche', same(monitorCycle([port, land], 0, 1), [1]), null);
+    const three = [{x: 3000, y: 0, width: 10, height: 10}, {x: 0, y: 0, width: 10, height: 10},
+        {x: 1000, y: 0, width: 10, height: 10}];
+    check('trois écrans : suivants dans l\'ordre, en boucle', same(monitorCycle(three, 2, 1), [0, 1]), monitorCycle(three, 2, 1));
+    check('trois écrans : précédents', same(monitorCycle(three, 2, -1), [1, 0]), monitorCycle(three, 2, -1));
+    check('dernier écran : suivant = premier', same(monitorCycle(three, 0, 1), [1, 2]), monitorCycle(three, 0, 1));
+    check('sans écran courant : depuis le premier', same(monitorCycle(three, -1, 1), [1, 2, 0]), monitorCycle(three, -1, 1));
+    check('sans écran courant, à rebours : depuis le dernier', same(monitorCycle(three, -1, -1), [0, 2, 1]), monitorCycle(three, -1, -1));
+    check('un seul écran : rien', same(monitorCycle([land], 0, 1), []), null);
 }
 
 if (failed) {

@@ -180,6 +180,27 @@ export function ancestorSplit(tree, path, orient, side = null) {
     return null;
 }
 
+// Écran suivant (`step` 1) ou précédent (-1) de `current`, de gauche à
+// droite (à égalité, de haut en bas), en revenant au premier après le
+// dernier. `rects` : la géométrie de chaque écran, par indice. Renvoie
+// l'ordre de parcours à partir de l'écran suivant, tous les autres écrans
+// compris (le premier qui a une fenêtre prend le focus).
+export function monitorCycle(rects, current, step) {
+    const order = rects.map((r, i) => i)
+        .sort((p, q) => rects[p].x - rects[q].x || rects[p].y - rects[q].y || p - q);
+    const n = order.length;
+    const at = order.indexOf(current);
+    // Sans écran courant : tous, depuis le premier dans ce sens.
+    const start = at >= 0 ? at : step > 0 ? -1 : n;
+    const out = [];
+    for (let k = 1; k <= n; k++) {
+        const i = order[((start + step * k) % n + n) % n];
+        if (i !== current && !out.includes(i))
+            out.push(i);
+    }
+    return out;
+}
+
 export function containsPoint(r, p) {
     return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 }

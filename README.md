@@ -136,6 +136,7 @@ split. Les flèches marchent aussi.
 | Fenêtre vers la zone ↑ / ← / ↓ / → ; dans un groupe du carrousel, échange avec elle | `Super + Ctrl + O / K / L / M` | — |
 | Uniformiser les zones de l'écran | `Super + U` | — |
 | Focus vers la fenêtre ↑ / ← / ↓ / → | `Super + Alt + O / K / L / M` | `Super + Alt + ↑ / ← / ↓ / →` |
+| Focus vers l'écran suivant / précédent (de gauche à droite, en boucle) | `Super + Ctrl + Tab` / `Super + Ctrl + Maj + Tab` | — |
 | Bascule plein écran / position précédente | `Super + J` | — |
 | Activer / couper le carrousel | `Super + C` | — |
 | Faire tourner le carrousel de l'écran qui a le focus (suivante / précédente) | `Super + Tab` / `Super + Maj + Tab` | — |
@@ -215,6 +216,12 @@ trop petite l'agrandit avant même d'y être posée.
 
 **Focus** : il passe à la fenêtre visible la plus proche dans la direction demandée, tous
 écrans confondus. À égalité, la plus récemment utilisée gagne.
+
+**Focus d'écran en écran** : `Super + Ctrl + Tab` donne le focus à l'écran suivant, de gauche à
+droite, et revient au premier après le dernier ; `Super + Ctrl + Maj + Tab` va dans l'autre
+sens. Sur l'écran d'un carrousel, le focus va à sa fenêtre de devant ; sur un écran à zones, à
+la dernière fenêtre active de l'écran. Aucune fenêtre ne bouge, et un écran sans fenêtre est
+sauté.
 
 ### Carrousel
 
