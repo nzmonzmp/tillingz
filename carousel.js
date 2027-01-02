@@ -20,8 +20,9 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {carouselGeometry, cycleTarget, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
-import {ancestorSplit, bandTree, cloneTree, rowsFit, sharedLayout, stackCount, collapseSplit, dragSeparators, fitTree, focusTree,
-    equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, validTree, withNode} from './zone-tree.js';
+import {ancestorSplit, applyPreset, bandTree, cloneTree, rowsFit, sharedLayout, stackCount, collapseSplit, dragSeparators, fitTree, focusTree,
+    equalizeRun, groupRects, isPortrait, leafOrder, neighborIndex, nodeAt, onlyBands, presetTree, rotateTree, validTree,
+    withNode, withPreset} from './zone-tree.js';
 
 // Durée (ms) d'une rotation.
 const MOVE_MS = 250;
@@ -124,6 +125,14 @@ class Carousel {
             'carousel-vertical-vanish', 'focus-width', 'focus-height', 'prefer-rows',
             'prefer-rows-min-height'])
             on(this._settings, `changed::${key}`, queue);
+        // Découpage changé (préférences, ou séparateur déplacé dans un
+        // groupe de ce carrousel ou de l'autre) : les groupes découpés le
+        // reprennent.
+        on(this._settings, 'changed::shared-layouts', () => {
+            if (this._index >= 0)
+                this._twins?.filter(g => g.preset).forEach(g => this._refreshRows(g));
+            queue();
+        });
         this.queueSync();
     }
 
@@ -378,6 +387,11 @@ class Carousel {
     // path}]), rangées dans l'ordre des zones. Le tableau reste le même
     // (c'est la clé de son plein écran, _fullSet).
     _setGroup(g, tree, cells) {
+        // Découpage retenu pour ce nombre de fenêtres et l'orientation de
+        // l'écran (`shared-layouts`, demande de nzmonzmp du 2027-01-02) : il
+        // passe avant tout le reste, si les fenêtres y tiennent.
+        const preset = this._presetCells(g, tree, cells);
+        g.preset = preset ? {portrait: preset.portrait, n: cells.length} : null;
         // Carrousel vertical : des bandeaux seulement, jamais côte à côte
         // (demande de nzmonzmp du 2027-01-02). Un groupe arrivé d'ailleurs
         // ou restauré y devient une pile de rangées, dans l'ordre de lecture.
@@ -385,14 +399,14 @@ class Carousel {
         // bandeaux, ou la fenêtre principale à gauche et la pile de
         // bandeaux à droite, tant que chaque bandeau garde
         // `prefer-rows-min-height` px : de grandes largeurs (terminaux).
-        let bands = this.vertical ? bandTree(tree)
+        let bands = preset ? preset.layout : this.vertical ? bandTree(tree)
             : this._preferRows() && this._index >= 0
                 ? sharedLayout(tree, this._groupArea(g).height, this._settings.get_int('prefer-rows-min-height'))
                 : null;
         // Comme pour toute coupure, les tailles minimales connues des
         // fenêtres passent avant (fitTree) : des bandeaux où l'une ne
         // tiendrait pas en hauteur laissent les colonnes.
-        if (bands && !this.vertical && bands.tree !== tree) {
+        if (bands && !preset && !this.vertical && bands.tree !== tree) {
             const trial = Object.assign(cells.map(c => c.win),
                 {paths: cells.map(c => bands.remap.get(c.path) ?? c.path)});
             if (!fitTree(cloneTree(bands.tree), '', this._groupArea(g), this._groupMins(trial)))
@@ -415,6 +429,32 @@ class Carousel {
         return this._settings.get_boolean('prefer-rows');
     }
 
+    // Vrai si l'écran du carrousel est en portrait (zone de travail).
+    _portrait() {
+        return isPortrait(this._ext._monitor(this._index).workArea);
+    }
+
+    // Découpage du groupe `g` à venir (fenêtres `cells` dans l'arbre
+    // `tree`) : {layout: {tree, remap}, portrait}, ou null s'il n'y en a pas
+    // pour ce nombre de fenêtres, si une fenêtre n'y tiendrait pas à sa
+    // taille minimale, ou s'il a des colonnes dans le carrousel vertical.
+    _presetCells(g, tree, cells) {
+        if (this._index < 0 || cells.length < 2)
+            return null;
+        const portrait = this._portrait();
+        const preset = presetTree(this._settings.get_string('shared-layouts'), portrait, cells.length);
+        if (!preset || (this.vertical && !onlyBands(preset)))
+            return null;
+        const layout = applyPreset(tree, preset);
+        if (!layout)
+            return null;
+        const trial = Object.assign(cells.map(c => c.win),
+            {paths: cells.map(c => layout.remap.get(c.path) ?? c.path)});
+        if (!fitTree(cloneTree(layout.tree), '', this._groupArea(g), this._groupMins(trial)))
+            return null;
+        return {layout, portrait};
+    }
+
     // Place du groupe : la place de devant, ou toute la zone de travail en
     // plein écran (Super+J).
     _groupArea(g) {
@@ -435,9 +475,11 @@ class Carousel {
     // Zone de la dernière fenêtre active du groupe (`focus-width` ou
     // `focus-height` > 0), ou null : comme sur un écran à zones, elle a ces
     // parts de la largeur et de la hauteur de la place du groupe (focusTree).
+    // Un groupe découpé (`shared-layouts`) garde son découpage : sa fenêtre
+    // active ne grandit pas (choix de meta-agents du 2027-01-02).
     _focusPath(g) {
         const k = g.indexOf(g.focus);
-        return this._ext._focusOn() && k >= 0 ? g.paths[k] : null;
+        return this._ext._focusOn() && k >= 0 && !g.preset ? g.paths[k] : null;
     }
 
     // Arbre affiché du groupe : g.tree, zone active agrandie comprise.
@@ -611,8 +653,16 @@ class Carousel {
     _storeTree(g, tree) {
         fitTree(tree, '', this._groupArea(g), this._groupMins(g));
         g.tree = tree;
-        if (g.length === 2 && tree.split === 'v')
+        // Groupe découpé : la nouvelle part est retenue pour ce nombre de
+        // fenêtres et cette orientation, y compris d'une session à l'autre.
+        if (g.preset) {
+            const json = this._settings.get_string('shared-layouts');
+            const next = withPreset(json, g.preset.portrait, g.preset.n, tree);
+            if (next !== json)
+                this._settings.set_string('shared-layouts', next);
+        } else if (g.length === 2 && tree.split === 'v') {
             this._settings.set_double('carousel-split-ratio', clamp(tree.ratio, 0.1, 0.9));
+        }
         this._safeSync();
     }
 

@@ -292,8 +292,8 @@ quand la fenêtre active n'est pas dans le cercle (une boîte de dialogue, une f
 plein écran d'application) : le focus reste sur cet écran. Quand plusieurs fenêtres
 partagent la place de devant (un groupe, plein écran de `Super + J` compris), `Super + Tab`
 donne d'abord le focus à la suivante du groupe, dans l'ordre de lecture (la fenêtre
-principale, puis la pile de haut en bas), sans que rien ne bouge, sinon la part de la
-fenêtre active ; après la dernière, le cercle tourne et le focus va à la première fenêtre de
+principale, puis la pile de haut en bas), sans que rien ne bouge (hors découpage, la part
+de la fenêtre active suit) ; après la dernière, le cercle tourne et le focus va à la première fenêtre de
 ce qui passe devant. `Super + Maj + Tab` fait l'inverse (avant la première, le cercle tourne
 en arrière, focus sur la dernière fenêtre). Une fenêtre seule : le cercle tourne, comme
 `Super + L` / `Super + O`, qui font toujours tourner le groupe entier. Sur un écran à zones,
@@ -377,7 +377,35 @@ un clic sur elle le ramène devant. `Super + J` le met entier sur tout l'écran,
 place du premier séparateur de jumeaux est retenue (`carousel-split-ratio`) pour les suivants ;
 les groupes, eux, durent le temps de la session. Plusieurs groupes peuvent coexister.
 
-**Espace partagé** (`prefer-rows`, vrai par défaut) : dans un groupe, les fenêtres gardent de
+**Découpages** (`shared-layouts`) : un groupe de **deux à quatre fenêtres** (jumeaux, groupe en
+plein écran de `Super + J`) prend le découpage retenu pour son nombre de fenêtres et
+l'orientation de son écran. Les fenêtres y vont dans l'ordre de lecture, la principale d'abord.
+
+| Fenêtres | Écran paysage | Écran portrait (bandeaux seulement) |
+|---|---|---|
+| 2 | vertical 70 / 30 | 50 / 50 |
+| 3 | vertical 60 / 40, la droite coupée 50 / 50 | 50 / 25 / 25, de haut en bas |
+| 4 | vertical 70 / 30, la gauche coupée 70 / 30, la droite 50 / 50 | quatre quarts |
+
+Déplacer un séparateur d'un tel groupe (souris, `Super + Maj + O / K / L / M`) retient la
+nouvelle part pour ce nombre de fenêtres et cette orientation, dans dconf : elle revient à la
+session suivante, et vaut pour les groupes suivants. Dans un groupe découpé, la fenêtre active
+**ne grandit pas** (`focus-width`, `focus-height`) : le découpage l'emporte. Un groupe qui
+change de nombre de fenêtres (`Super + I`, `Super + Maj + I`, fenêtre fermée) ou d'écran
+(`Super + M`) prend le découpage de sa nouvelle forme. Au-delà de quatre fenêtres, ou si une
+fenêtre n'y tient pas à sa taille minimale, l'espace partagé ci-dessous décide. Le bouton
+« Rétablir » des préférences remet les défauts ; pour n'en avoir aucun :
+
+```sh
+gsettings --schemadir schemas set org.gnome.shell.extensions.tillingz shared-layouts '{}'
+```
+
+Chaque découpage est un arbre comme ceux de `layouts` (`{"split": "v", "ratio": 0.7, "a": {},
+"b": {}}`), rangé par `landscape` ou `portrait`, puis par nombre de fenêtres (`"2"`, `"3"`,
+`"4"`) ; un découpage avec des colonnes est ignoré dans le carrousel vertical. Les écrans à
+zones ne sont pas concernés : leur arbre est réglé à la main.
+
+**Espace partagé** (`prefer-rows`, vrai par défaut), pour un groupe sans découpage : les fenêtres gardent de
 grandes largeurs (terminaux, pages). **Deux fenêtres** s'empilent l'une au-dessus de l'autre,
 sur toute la largeur. **Trois et plus** : la fenêtre principale (la première du groupe, en
 haut à gauche dans l'ordre de lecture) garde toute la hauteur à gauche, coupure verticale, et
@@ -569,8 +597,9 @@ focus, la répartition bascule, en direct :
 - **trois colonnes ou plus** : la fenêtre active a 60 % de la largeur (chaque séparateur de son
   chemin lui donne la même part, pour que le total fasse 60 %), les autres se partagent 40 % ;
 - **une grille 2 × 2** : 60 % de la largeur et 70 % de la hauteur, soit 42 % de la surface ;
-- **le carrousel** : la fenêtre de devant seule garde sa place (`carousel-front-height`) ; dans
-  un groupe de la place de devant, la même règle vaut sur la place du groupe : des jumeaux
+- **le carrousel** : la fenêtre de devant seule garde sa place (`carousel-front-height`) ; un
+  groupe de deux à quatre fenêtres garde son découpage (`shared-layouts`) ; dans un autre
+  groupe de la place de devant, la même règle vaut sur la place du groupe : des jumeaux
   (`Super+I`) 60 % / 40 % de la largeur, deux fenêtres l'une sur l'autre (`Super+U`) 70 % /
   30 % de la hauteur ; le carrousel vertical n'a que des bandeaux, donc 70 % de la hauteur ;
 - **une fenêtre flottante, maximisée ou en plein écran** (y compris `Super+J`) : elle n'est

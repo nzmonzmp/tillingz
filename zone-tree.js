@@ -520,3 +520,50 @@ export function sharedLayout(tree, height, minHeight) {
         : 'b' + 'b'.repeat(k - 1) + (k === m ? '' : 'a')]));
     return {tree: {split: 'v', ratio: 0.5, a: {}, b: chain(m)}, remap};
 }
+
+// ------------------------------------------------------------------ découpages
+//
+// Découpages des espaces partagés (`shared-layouts`, demande de nzmonzmp du
+// 2027-01-02) : pour chaque orientation d'écran ('landscape', 'portrait') et
+// chaque nombre de fenêtres, l'arbre d'un groupe de la place de devant. JSON
+// {landscape: {"2": arbre, …}, portrait: {…}}. Un nombre absent, ou un arbre
+// qui n'a pas ce nombre de zones, n'a pas de découpage.
+
+const orientKey = portrait => portrait ? 'portrait' : 'landscape';
+
+function parseLayouts(json) {
+    try {
+        const o = JSON.parse(json);
+        return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+    } catch {
+        return {};
+    }
+}
+
+// Arbre du découpage de `n` fenêtres pour cette orientation, ou null.
+export function presetTree(json, portrait, n) {
+    const t = parseLayouts(json)[orientKey(portrait)]?.[String(n)];
+    return validTree(t) && leafOrder(t).length === n ? cloneTree(t) : null;
+}
+
+// JSON où le découpage de `n` fenêtres pour cette orientation devient
+// `tree` (parts arrondies au millième) : un séparateur déplacé est retenu.
+export function withPreset(json, portrait, n, tree) {
+    const o = parseLayouts(json);
+    const key = orientKey(portrait);
+    const round = t => isLeaf(t) ? {} : {split: t.split, ratio: round3(t.ratio), a: round(t.a), b: round(t.b)};
+    o[key] = {...o[key] ?? {}, [String(n)]: round(tree)};
+    return JSON.stringify(o);
+}
+
+// Groupe `tree` posé sur le découpage `preset` : la k-ième zone dans l'ordre
+// de lecture va dans la k-ième zone du découpage (la principale reste la
+// première). Renvoie {tree, remap} comme bandTree, ou null si le nombre de
+// zones diffère.
+export function applyPreset(tree, preset) {
+    const from = leafOrder(tree);
+    const to = leafOrder(preset);
+    if (from.length !== to.length)
+        return null;
+    return {tree: cloneTree(preset), remap: new Map(from.map((p, k) => [p, to[k]]))};
+}

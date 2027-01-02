@@ -589,7 +589,8 @@ dynamique ».
   rangée la plus récemment utilisée de l'écran (`get_tab_list`). Dans les carrousels, les
   groupes de la place de devant suivent la même règle sur leur place (`_shownTree`, zone de
   `g.focus`) ; un geste sur leur séparateur (`_learnSplit`) passe par `_splitFocusGesture` ; la
-  fenêtre de devant seule n'est pas touchée.
+  fenêtre de devant seule n'est pas touchée. Un groupe découpé (`shared-layouts`, ci-dessous)
+  n'a pas de zone active agrandie (`_focusPath` rend null).
 - **Bandeaux du carrousel vertical** (demande de nzmonzmp du 2027-01-02 : « sur l'écran de
   droite, que des fenêtres en bandeau possible ») : gardés dans `Carousel._setGroup`, par où
   passe tout arbre de groupe (coupure, arrivée d'un autre écran, restauration, retrait
@@ -627,7 +628,36 @@ dynamique ».
   la colonne de gauche), et non une application nommée : rien n'y dépend d'un titre. Changer
   de principale = échanger (`swapZone`, `Super+Ctrl+K/M`), l'arbre ne change pas. Le seuil
   compte les bandeaux de la pile (`stackCount` : n − 1 dès trois). Une forme déjà en place
-  garde ses séparateurs, réglés à la main ou appris.
+  garde ses séparateurs, réglés à la main ou appris. Depuis les découpages (ci-dessous),
+  `prefer-rows` ne décide plus que pour un groupe sans découpage (plus de quatre fenêtres,
+  découpage absent, ou où une fenêtre ne tient pas).
+- **Découpages des espaces partagés** (`shared-layouts`, `presetTree`, `applyPreset`,
+  `withPreset` de `zone-tree.js`, `Carousel._presetCells`) : demande de nzmonzmp du 2027-01-02
+  (« pour le decoupage en fonction du nombre de fenetres j'aimerai que l'outil s'en souvienne
+  au demarrage », puis les parts ; le premier « ecran portrait » de la demande est lu
+  « paysage », puisque le second dit « separateur horizontal uniquement »). Un arbre par
+  orientation de l'écran (`isPortrait` de la zone de travail, et non le connecteur ni
+  `this.vertical` : la règle suit l'écran) et par nombre de fenêtres (2 à 4), dans une clé
+  JSON, et non des parts fixes dans le code : la forme de `layouts`, déjà connue, et une
+  mémoire dans dconf, sauvegardée par la machine avec le reste. Gardé dans `_setGroup`, par où
+  passe tout arbre de groupe, avant les bandeaux et `sharedLayout` : coupure (`Super+I`,
+  `Super+U`), retrait (`Super+Maj+I/U`, fenêtre fermée), arrivée d'un autre écran, plein
+  écran (`_refreshRows`), restauration à l'ouverture de session. Les fenêtres vont dans
+  l'ordre de lecture (`applyPreset` : k-ième zone → k-ième zone), d'où la principale
+  d'abord et `Super+Ctrl+O/K/L/M` qui garde l'échange (l'arbre a déjà la forme du
+  découpage, la correspondance est l'identité). Refusé, au profit de l'ancienne règle, si
+  une fenêtre n'y tient pas à sa taille minimale (`fitTree`), ou si le découpage a des
+  colonnes dans le carrousel vertical (bandeaux seulement, `onlyBands`) ; les défauts
+  portrait n'ont que des `h`, donc s'y appliquent tels quels. Un séparateur déplacé dans un
+  groupe découpé (`_storeTree` : souris, `Super+Maj+O/K/L/M`) réécrit le découpage de ce
+  nombre et de cette orientation (`withPreset`, millièmes), au lieu de
+  `carousel-split-ratio` ; `changed::shared-layouts` refait les groupes découpés des deux
+  carrousels (`_refreshRows`). Conflit avec `focus-width` / `focus-height` : choix de
+  meta-agents du 2027-01-02, le découpage l'emporte, la fenêtre active d'un groupe découpé ne
+  grandit pas (`g.preset`, `_focusPath`) ; ailleurs, l'agrandissement reste. Les écrans à
+  zones ne sont pas concernés : leur arbre est réglé à la main, coupure par coupure, avec des
+  zones qui peuvent être vides ; leur imposer une forme selon le nombre de fenêtres
+  changerait ce geste (sur poseidon, les deux écrans sont des carrousels).
 - **Robustesse du carrousel** : `_safeSync` entoure chaque `_sync` (file d'attente,
   `toggleFull`) ; une erreur est journalisée et tout est rendu (`_teardown`, sinon les
   acteurs cachés remontrés un à un), pour qu'aucune fenêtre ne reste cachée. La
@@ -1258,6 +1288,17 @@ lancent `nautilus --new-window`, un terminal et `gnome-calculator`)
     depuis d : r, la dernière du groupe. Une fenêtre seule dans le cercle : rien ; un seul
     groupe : boucle sans rotation. Non vérifié : le Shell, le vrai clavier (Sym+Tab, Super
     tenu entre deux Tab), `_cycleZones` sur un écran à zones.
+44. Découpages (`shared-layouts`, défauts lus dans le schéma ; vérifié le 2027-01-02 par
+    `gjs -m tests/zone-tree.js` seul, sans Shell) : écran 1920 × 1080 (1050 px), deux
+    fenêtres 1344 / 576 px ; trois, principale 1152 px de toute la hauteur, pile de deux
+    bandeaux de 525 px ; quatre, à gauche 1344 × 735 et 1344 × 315, à droite deux de
+    576 × 525, la principale en haut à gauche. Écran 1200 × 1920 : bandeaux seulement, 960 /
+    960 ; 960 / 480 / 480 de haut en bas ; quatre de 480. Une ou cinq fenêtres, JSON illisible
+    ou vide, arbre au mauvais nombre de zones : pas de découpage. Trois colonnes (`v` 0,747 /
+    `v` 0,546) : la première devient la principale, les deux autres la pile, dans l'ordre. Un
+    séparateur déplacé est retenu au millième pour ce nombre et cette orientation seulement.
+    Non vérifié : le Shell (`_setGroup`, `_presetCells`, l'absence d'agrandissement, le geste
+    à la souris qui écrit dans dconf, la reprise à l'ouverture de session).
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

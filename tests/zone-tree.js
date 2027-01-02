@@ -6,10 +6,12 @@
 // Il découpe les écrans (zones) et la place de devant des carrousels
 // (groupes). Sortie non nulle à la première erreur.
 
+import GLib from 'gi://GLib';
 import System from 'system';
 
-import {ancestorSplit, bandTree, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusShare, focusShareOf,
-    focusTree, groupRects, leafOrder, isPortrait, isMainStack, onlyBands, pathCounts, rowsFit, sharedLayout, stackCount, treeLeaves, monitorCycle, neighborIndex, rotateTree, withNode} from '../zone-tree.js';
+import {ancestorSplit, applyPreset, bandTree, cloneTree, collapseSplit, equalizeRun, equalizeTree, fitTree, focusShare, focusShareOf,
+    focusTree, groupRects, leafOrder, isPortrait, isMainStack, onlyBands, pathCounts, rowsFit, sharedLayout, stackCount, treeLeaves, monitorCycle, neighborIndex, presetTree, rotateTree, withNode,
+    withPreset} from '../zone-tree.js';
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -327,6 +329,66 @@ const front = {x: 120, y: 185, width: 1680, height: 895};
         isMainStack(r4.tree) && treeLeaves(r4.tree.b, full).length === 3, r4.tree);
     const r4f = sharedLayout(four, 848, 300);
     check('quatre fenêtres devant : colonnes gardées (bandeaux trop bas)', r4f.tree === four, r4f);
+}
+
+// Découpages des espaces partagés (`shared-layouts`), défauts lus dans le
+// schéma : demande de nzmonzmp du 2027-01-02.
+{
+    const file = GLib.build_filenamev([GLib.path_get_dirname(GLib.path_get_dirname(
+        GLib.filename_from_uri(import.meta.url)[0])), 'schemas', 'org.gnome.shell.extensions.tillingz.gschema.xml']);
+    const xml = new TextDecoder().decode(GLib.file_get_contents(file)[1]);
+    const json = xml.match(/<key name="shared-layouts"[^]*?<default>'(.*?)'<\/default>/)[1];
+    const land = {x: 0, y: 30, width: 1920, height: 1050};
+    const port = {x: 1920, y: 0, width: 1200, height: 1920};
+    const rects = (portrait, n, area) => {
+        const t = presetTree(json, portrait, n);
+        return leafOrder(t).map(p => treeLeaves(t, area).find(l => l.path === p).raw);
+    };
+    const near = (v, w) => Math.abs(v - w) <= 1;
+
+    const [l2a, l2b] = rects(false, 2, land);
+    check('paysage, 2 : vertical 70 / 30', near(l2a.width, 1344) && near(l2b.width, 576) &&
+        l2a.height === 1050 && l2b.height === 1050, [l2a, l2b]);
+    const [l3m, l3t, l3b] = rects(false, 3, land);
+    check('paysage, 3 : vertical 60 / 40, la droite coupée 50 / 50',
+        near(l3m.width, 1152) && l3m.height === 1050 && near(l3t.width, 768) && l3t.x === l3b.x &&
+        near(l3t.height, 525) && l3t.y < l3b.y, [l3m, l3t, l3b]);
+    const [l4a, l4b, l4c, l4d] = rects(false, 4, land);
+    check('paysage, 4 : vertical 70 / 30, la gauche 70 / 30, la droite 50 / 50',
+        near(l4a.width, 1344) && near(l4a.height, 735) && l4b.x === 0 && near(l4b.height, 315) &&
+        near(l4c.width, 576) && near(l4c.height, 525) && l4d.x === l4c.x, [l4a, l4b, l4c, l4d]);
+    check('paysage, 4 : ordre de lecture, la principale en haut à gauche',
+        l4a.x === 0 && l4a.y === 30 && l4c.x > 0 && l4c.y === 30, null);
+
+    for (const n of [2, 3, 4])
+        check(`portrait, ${n} : bandeaux seulement`, onlyBands(presetTree(json, true, n)), n);
+    const p2 = rects(true, 2, port), p3 = rects(true, 3, port), p4 = rects(true, 4, port);
+    check('portrait, 2 : 50 / 50', p2.every(r => r.height === 960 && r.width === 1200), p2);
+    check('portrait, 3 : 50 / 25 / 25, de haut en bas',
+        p3[0].height === 960 && p3[1].height === 480 && p3[2].height === 480 && p3[0].y < p3[1].y && p3[1].y < p3[2].y, p3);
+    check('portrait, 4 : quatre quarts', p4.every(r => r.height === 480), p4);
+
+    check('1 fenêtre, 5 fenêtres : pas de découpage',
+        presetTree(json, false, 1) === null && presetTree(json, false, 5) === null, null);
+    check('JSON illisible ou vide : pas de découpage',
+        presetTree('{', false, 2) === null && presetTree('{}', false, 2) === null, null);
+    check('arbre au mauvais nombre de zones : ignoré',
+        presetTree(JSON.stringify({landscape: {3: {split: 'v', ratio: 0.5, a: {}, b: {}}}}), false, 3) === null, null);
+
+    // Les fenêtres vont dans l'ordre de lecture : trois colonnes → principale + pile.
+    const cols = {split: 'v', ratio: 0.747, a: {split: 'v', ratio: 0.546, a: {}, b: {}}, b: {}};
+    const r = applyPreset(cols, presetTree(json, false, 3));
+    check('trois colonnes : la première devient la principale, les autres la pile dans l\'ordre',
+        r.remap.get('aa') === 'a' && r.remap.get('ab') === 'ba' && r.remap.get('b') === 'bb', [...r.remap]);
+    check('mauvais nombre de zones : refusé', applyPreset(cols, presetTree(json, false, 2)) === null, null);
+
+    // Séparateur déplacé : retenu pour ce nombre et cette orientation seulement.
+    const moved = withPreset(json, false, 2, {split: 'v', ratio: 0.6549, a: {}, b: {}});
+    check('séparateur déplacé : nouvelle part retenue, arrondie', presetTree(moved, false, 2).ratio === 0.655, null);
+    check('séparateur déplacé : les autres découpages gardés',
+        same(presetTree(moved, false, 3), presetTree(json, false, 3)) &&
+        same(presetTree(moved, true, 2), presetTree(json, true, 2)), null);
+    check('retenu dans un JSON vide', presetTree(withPreset('', true, 2, {split: 'h', ratio: 0.4, a: {}, b: {}}), true, 2).ratio === 0.4, null);
 }
 
 if (failed) {

@@ -215,9 +215,17 @@ export default class TillingzPreferences extends ExtensionPreferences {
         });
         settings.bind('carousel-neighbor-width', neighborWidth, 'value', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(neighborWidth);
+        const layoutsRow = new Adw.ActionRow({
+            title: 'Découpages des groupes de 2 à 4 fenêtres',
+            subtitle: 'Paysage : 70 / 30 ; 60 / 40, la droite 50 / 50 ; 70 / 30, la gauche 70 / 30, la droite 50 / 50. Portrait, bandeaux : 50 / 50 ; 50 / 25 / 25 ; quatre quarts. Un séparateur déplacé est retenu ; la fenêtre active n\'y grandit pas (clé shared-layouts)',
+        });
+        const layoutsReset = new Gtk.Button({label: 'Rétablir', valign: Gtk.Align.CENTER});
+        layoutsReset.connect('clicked', () => settings.reset('shared-layouts'));
+        layoutsRow.add_suffix(layoutsReset);
+        carousel.add(layoutsRow);
         const preferRows = new Adw.SwitchRow({
             title: 'Espace partagé : grandes largeurs',
-            subtitle: 'Deux fenêtres d\'un groupe l\'une au-dessus de l\'autre ; trois et plus, la principale à gauche et les autres empilées à droite',
+            subtitle: 'Sans découpage (plus de quatre fenêtres, ou fenêtres qui n\'y tiennent pas) : deux fenêtres d\'un groupe l\'une au-dessus de l\'autre ; trois et plus, la principale à gauche et les autres empilées à droite',
         });
         settings.bind('prefer-rows', preferRows, 'active', Gio.SettingsBindFlags.DEFAULT);
         carousel.add(preferRows);

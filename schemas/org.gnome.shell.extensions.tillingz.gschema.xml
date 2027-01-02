@@ -170,10 +170,15 @@
       <default>true</default>
       <summary>Ranger les nouvelles fenêtres là où leur application était rangée</summary>
     </key>
+    <key name="shared-layouts" type="s">
+      <default>'{"landscape":{"2":{"split":"v","ratio":0.7,"a":{},"b":{}},"3":{"split":"v","ratio":0.6,"a":{},"b":{"split":"h","ratio":0.5,"a":{},"b":{}}},"4":{"split":"v","ratio":0.7,"a":{"split":"h","ratio":0.7,"a":{},"b":{}},"b":{"split":"h","ratio":0.5,"a":{},"b":{}}}},"portrait":{"2":{"split":"h","ratio":0.5,"a":{},"b":{}},"3":{"split":"h","ratio":0.5,"a":{},"b":{"split":"h","ratio":0.5,"a":{},"b":{}}},"4":{"split":"h","ratio":0.5,"a":{"split":"h","ratio":0.5,"a":{},"b":{}},"b":{"split":"h","ratio":0.5,"a":{},"b":{}}}}}'</default>
+      <summary>Découpages des espaces partagés, par orientation d'écran et par nombre de fenêtres</summary>
+      <description>JSON : {landscape: {"2": arbre, "3": arbre, "4": arbre}, portrait: {…}}, même forme d'arbre que « layouts ». Un groupe de la place de devant d'un carrousel (jumeaux, groupe en plein écran de Super+J) de 2 à 4 fenêtres prend le découpage de son nombre de fenêtres et de l'orientation de son écran ; ses fenêtres y vont dans l'ordre de lecture (la principale d'abord). Défauts : paysage, 2 : vertical 70 / 30 ; 3 : vertical 60 / 40, la droite coupée 50 / 50 ; 4 : vertical 70 / 30, la gauche coupée 70 / 30, la droite 50 / 50. Portrait, bandeaux seulement : 2 : 50 / 50 ; 3 : 50 / 25 / 25 ; 4 : quatre quarts. Déplacer un séparateur d'un tel groupe l'enregistre ici. Dans un tel groupe, la fenêtre active ne grandit pas (focus-width, focus-height). Un nombre absent, un arbre qui n'a pas ce nombre de zones, un découpage où les fenêtres ne tiennent pas à leur taille minimale, ou un découpage avec des colonnes dans le carrousel vertical : prefer-rows décide. Les écrans à zones ne sont pas concernés. {} : aucun découpage.</description>
+    </key>
     <key name="prefer-rows" type="b">
       <default>true</default>
       <summary>Espace partagé des groupes du carrousel : de grandes largeurs</summary>
-      <description>Vrai : dans un groupe de la place de devant d'un carrousel (jumeaux, groupe en plein écran de Super+J), deux fenêtres s'empilent l'une au-dessus de l'autre ; trois et plus, la fenêtre principale (la première du groupe) garde toute la hauteur à gauche et les autres s'empilent à droite en bandeaux. Tant que chaque bandeau garde prefer-rows-min-height px ; Super+I ajoute alors la fenêtre dans les bandeaux. Au-delà, l'arbre reste tel quel. Le carrousel vertical n'a que des bandeaux, quel que soit ce réglage. Les écrans à zones ne sont pas concernés.</description>
+      <description>Vrai : dans un groupe de la place de devant d'un carrousel (jumeaux, groupe en plein écran de Super+J) sans découpage (shared-layouts : plus de quatre fenêtres, découpage absent ou où les fenêtres ne tiennent pas), deux fenêtres s'empilent l'une au-dessus de l'autre ; trois et plus, la fenêtre principale (la première du groupe) garde toute la hauteur à gauche et les autres s'empilent à droite en bandeaux. Tant que chaque bandeau garde prefer-rows-min-height px ; Super+I ajoute alors la fenêtre dans les bandeaux. Au-delà, l'arbre reste tel quel. Le carrousel vertical n'a que des bandeaux, quel que soit ce réglage. Les écrans à zones ne sont pas concernés.</description>
     </key>
     <key name="prefer-rows-min-height" type="i">
       <range min="50" max="4000"/>
@@ -185,7 +190,7 @@
       <range min="0" max="0.95"/>
       <default>0.6</default>
       <summary>Part de la largeur prise par la zone de la fenêtre active</summary>
-      <description>0 : désactivé, les séparateurs verticaux (zones gauche / droite) restent ceux réglés. Sinon, sur chaque écran à zones (hors carrousel) et dans chaque groupe de la place de devant d'un carrousel, la zone de la dernière fenêtre active a cette part de la largeur ; les autres zones se partagent le reste, au prorata. Plusieurs séparateurs verticaux sur son chemin (trois colonnes) : chacun donne la même part, pour que le total fasse cette part. Au changement de focus, la répartition bascule, en direct. Les tailles minimales des fenêtres passent avant. La disposition enregistrée n'est pas modifiée.</description>
+      <description>0 : désactivé, les séparateurs verticaux (zones gauche / droite) restent ceux réglés. Sinon, sur chaque écran à zones (hors carrousel) et dans chaque groupe de la place de devant d'un carrousel sans découpage (shared-layouts), la zone de la dernière fenêtre active a cette part de la largeur ; les autres zones se partagent le reste, au prorata. Plusieurs séparateurs verticaux sur son chemin (trois colonnes) : chacun donne la même part, pour que le total fasse cette part. Au changement de focus, la répartition bascule, en direct. Les tailles minimales des fenêtres passent avant. La disposition enregistrée n'est pas modifiée.</description>
     </key>
     <key name="focus-height" type="d">
       <range min="0" max="0.95"/>
@@ -236,7 +241,7 @@
       <range min="0.1" max="0.9"/>
       <default>0.5</default>
       <summary>Place de la première coupure verticale (jumeaux) de la place de devant d'un carrousel</summary>
-      <description>Super+I (split-vertical) sur une fenêtre seule devant un carrousel la met côte à côte avec la suivante (jumeaux), séparées à cette place. Déplacer ce séparateur d'un groupe de deux fenêtres (Super+Maj+K/M, souris, Super+U) l'enregistre ici pour les jumeaux suivants ; chaque groupe garde ensuite ses propres séparateurs.</description>
+      <description>Super+I (split-vertical) sur une fenêtre seule devant un carrousel la met côte à côte avec la suivante (jumeaux), séparées à cette place, sauf si shared-layouts a un découpage de deux fenêtres (par défaut, oui : il l'emporte). Déplacer ce séparateur d'un groupe de deux fenêtres sans découpage (Super+Maj+K/M, souris, Super+U) l'enregistre ici pour les jumeaux suivants ; chaque groupe garde ensuite ses propres séparateurs.</description>
     </key>
     <key name="carousel-restore" type="b">
       <default>true</default>
