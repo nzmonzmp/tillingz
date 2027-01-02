@@ -19,7 +19,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
-import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
+import {carouselGeometry, cycleTarget, moveUnit, ringUnits, verticalGeometry} from './carousel-geometry.js';
 import {ancestorSplit, bandTree, cloneTree, rowsFit, sharedLayout, stackCount, collapseSplit, dragSeparators, fitTree, focusTree,
     equalizeRun, groupRects, leafOrder, neighborIndex, nodeAt, rotateTree, validTree, withNode} from './zone-tree.js';
 
@@ -298,6 +298,20 @@ class Carousel {
         const i = units.findIndex(u => u.includes(front));
         const n = units.length;
         units[((i + step) % n + n) % n].lead.activate(global.get_current_time());
+    }
+
+    // Super+Tab (`step` 1) / Super+Maj+Tab (-1), demande de nzmonzmp du
+    // 2027-01-02 (« que ça cycle en déplaçant le focus aussi sur les
+    // fenêtres dans un même espace ») : dans un groupe de la place de devant
+    // (plein écran de Super+J compris), le focus passe à la fenêtre suivante
+    // du groupe, dans l'ordre de ses zones, sans que rien ne bouge ; après
+    // la dernière, le cercle tourne et le focus va à la première fenêtre du
+    // membre qui passe devant (la dernière, en arrière). Une fenêtre seule :
+    // comme rotate. Super+O / Super+L gardent rotate (un groupe entier).
+    cycle(step) {
+        const {members, front} = this._members();
+        this._unpin();
+        cycleTarget(this._units(members), front, step)?.win.activate(global.get_current_time());
     }
 
     // Bascule plein écran ↔ cercle, pour la fenêtre de devant seule (ou ses
@@ -1592,6 +1606,14 @@ export class Carousels {
 
     rotate(step) {
         this._current()?.rotate(step);
+    }
+
+    // Super+Tab : faux s'il n'y a pas de carrousel sur l'écran qui a le
+    // focus (l'extension parcourt alors les zones de l'écran).
+    cycle(step) {
+        const c = this._current();
+        c?.cycle(step);
+        return !!c;
     }
 
     toggleFull() {

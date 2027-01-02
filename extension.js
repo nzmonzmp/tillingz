@@ -16,10 +16,11 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Carousels} from './carousel.js';
+import {cycleTarget} from './carousel-geometry.js';
 import {Restorer} from './restore.js';
 import {DIRECTIONS, ancestorSplit, center, cloneTree, collapseSplit, closestTo, containsPoint,
     dragSeparators, equalizeRun, equalizeTree, fitTree, focusShareOf, focusTree, insetRect, isLeaf, leafAt,
-    isPortrait, monitorCycle, nearestInDirection, nodeArea, nodeAt, normalizePath, pathCounts, rotateTree, round3, treeLeaves, validTree, withNode}
+    isPortrait, leafOrder, monitorCycle, nearestInDirection, nodeArea, nodeAt, normalizePath, pathCounts, rotateTree, round3, treeLeaves, validTree, withNode}
     from './zone-tree.js';
 
 // Taille minimale (px) d'une zone sans fenêtre de taille minimale connue.
@@ -382,12 +383,18 @@ export default class TillingzExtension extends Extension {
                     !this._settings.get_boolean('carousel-enabled'));
                 return false;
             },
+            // Sym+Tab du clavier de nzmonzmp : le focus parcourt les
+            // fenêtres de l'espace de la fenêtre active, puis le cercle
+            // tourne (demande du 2027-01-02, carousel.js, cycle) ; sur un
+            // écran à zones, il parcourt ses zones (_cycleZones).
             'carousel-next': () => {
-                this._carousel?.rotate(1);
+                if (!this._carousel?.cycle(1))
+                    this._cycleZones(1);
                 return false;
             },
             'carousel-previous': () => {
-                this._carousel?.rotate(-1);
+                if (!this._carousel?.cycle(-1))
+                    this._cycleZones(-1);
                 return false;
             },
             // En plus de Super+P (split-horizontal) et de Super+Maj+P
@@ -2380,6 +2387,32 @@ export default class TillingzExtension extends Extension {
         const tol = 2 * this._settings.get_int('gap') + 2;
         const target = nearestInDirection(src, candidates, dir, center(src), tol);
         target?.win.activate(global.get_current_time());
+    }
+
+    // Super+Tab (`step` 1) / Super+Maj+Tab (-1) sur un écran à zones : le
+    // focus passe à la fenêtre suivante (précédente) des zones de l'écran de
+    // la fenêtre active, dans l'ordre de lecture des zones (plusieurs
+    // fenêtres d'une même zone : dans l'ordre de leur ouverture), et boucle.
+    // Aucune fenêtre ne bouge, sinon par la part de la zone active
+    // (focus-width, focus-height). Une fenêtre en plein écran, libre ou
+    // seule : rien.
+    _cycleZones(step) {
+        const win = this._focused();
+        const entry = win ? this._tracked?.get(win) : null;
+        if (!entry || entry.zone === 'full')
+            return;
+        const index = this._indexOf(entry.connector);
+        if (index < 0)
+            return;
+        const mon = this._monitor(index);
+        const ws = this._wsOf(win);
+        const tree = this._layout(mon, ws);
+        const order = leafOrder(tree);
+        const rank = e => order.indexOf(normalizePath(tree, e.zone));
+        const wins = this._windowsOn(mon, ws).filter(([w]) => !w.minimized)
+            .sort(([p, e], [q, f]) => rank(e) - rank(f) || p.get_stable_sequence() - q.get_stable_sequence())
+            .map(([w]) => w);
+        cycleTarget([wins], win, step)?.win.activate(global.get_current_time());
     }
 
     // Super+Ctrl+Tab (`step` 1) / Super+Ctrl+Maj+Tab (-1) : le focus passe à

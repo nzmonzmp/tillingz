@@ -9,7 +9,7 @@
 
 import System from 'system';
 
-import {carouselGeometry, moveUnit, ringUnits, verticalGeometry} from '../carousel-geometry.js';
+import {carouselGeometry, cycleTarget, moveUnit, ringUnits, verticalGeometry} from '../carousel-geometry.js';
 import {dragSeparators, groupRects} from '../zone-tree.js';
 
 // Jumeaux : un groupe de deux zones, coupure verticale à `ratio`.
@@ -228,6 +228,32 @@ const rect = r => ({x: Math.round(r.x), y: Math.round(r.y),
             all.every(r => r.y >= -1 && r.y + r.height <= 1921 && r.x >= 1919 &&
                 r.x + r.width <= 3121), all.map(rect));
     }
+}
+
+// Super+Tab : le focus parcourt l'espace de la fenêtre active, puis le
+// cercle tourne (demande du 2027-01-02).
+{
+    // Cercle : a seule, groupe p (principale) + q, r (pile), d seule.
+    const units = ringUnits(['a', 'p', 'q', 'r', 'd'], [['p', 'q', 'r']]);
+    const t = (front, step) => {
+        const r = cycleTarget(units, front, step);
+        return r ? `${r.win}${r.rotate ? '*' : ''}` : 'null';
+    };
+    check('Tab : fenêtre seule, le cercle tourne', t('a', 1) === 'p*', t('a', 1));
+    check('Tab : dans le groupe, la suivante sans rotation', t('p', 1) === 'q' && t('q', 1) === 'r',
+        [t('p', 1), t('q', 1)]);
+    check('Tab : après la dernière du groupe, rotation', t('r', 1) === 'd*', t('r', 1));
+    check('Tab : boucle du dernier membre au premier', t('d', 1) === 'a*', t('d', 1));
+    check('Maj+Tab : dans le groupe, la précédente', t('r', -1) === 'q' && t('q', -1) === 'p',
+        [t('r', -1), t('q', -1)]);
+    check('Maj+Tab : avant la première, rotation inverse', t('p', -1) === 'a*', t('p', -1));
+    check('Maj+Tab : vers un groupe, sa dernière fenêtre', t('d', -1) === 'r*', t('d', -1));
+    check('fenêtre absente : rien', t('z', 1) === 'null', t('z', 1));
+    check('fenêtre seule dans le cercle : rien', cycleTarget([['a']], 'a', 1) === null, null);
+    const solo = [['x', 'y', 'z']];
+    check('un seul espace : boucle', cycleTarget(solo, 'z', 1)?.win === 'x' &&
+        cycleTarget(solo, 'x', -1)?.win === 'z' && !cycleTarget(solo, 'z', 1).rotate, null);
+    check('deux fenêtres seules : comme la rotation', cycleTarget([['a'], ['b']], 'a', -1)?.win === 'b', null);
 }
 
 if (failed) {

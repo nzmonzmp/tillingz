@@ -137,6 +137,28 @@ export function ringUnits(members, twins = []) {
     return units;
 }
 
+// Super+Tab (`step` 1) / Super+Maj+Tab (-1) : fenêtre qui reçoit le focus.
+// `units` : les membres du cercle (ringUnits), chacun dans l'ordre de
+// lecture de son espace ; `front` : la fenêtre active. Dans un espace à
+// plusieurs fenêtres, le focus passe à la suivante (précédente) ; après la
+// dernière (avant la première), au membre voisin du cercle, sur sa première
+// (dernière) fenêtre. Un seul membre : le focus boucle dans son espace.
+// Renvoie {win, rotate} (rotate vrai si le cercle tourne), ou null si rien
+// ne change (fenêtre seule, ou absente).
+export function cycleTarget(units, front, step) {
+    const i = units.findIndex(u => u.includes(front));
+    if (i < 0)
+        return null;
+    const unit = units[i];
+    const k = unit.indexOf(front) + step;
+    if (k >= 0 && k < unit.length)
+        return {win: unit[k], rotate: false};
+    const n = units.length;
+    const next = units[((i + step) % n + n) % n];
+    const win = step > 0 ? next[0] : next[next.length - 1];
+    return win === front ? null : {win, rotate: next !== unit};
+}
+
 // Échange de places dans le cercle (Super+P / Super+Maj+P) : dans
 // l'ordre `order` (toutes les fenêtres du carrousel), les fenêtres du membre
 // `unit` passent juste avant (`before` vrai) ou juste après celles du membre

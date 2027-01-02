@@ -139,7 +139,7 @@ split. Les flèches marchent aussi.
 | Focus vers l'écran suivant / précédent (de gauche à droite, en boucle) | `Super + Ctrl + Tab` / `Super + Ctrl + Maj + Tab` | — |
 | Bascule plein écran / position précédente | `Super + J` | — |
 | Activer / couper le carrousel | `Super + C` | — |
-| Faire tourner le carrousel de l'écran qui a le focus (suivante / précédente) | `Super + Tab` / `Super + Maj + Tab` | — |
+| Focus sur la fenêtre suivante / précédente de l'espace, puis le carrousel de l'écran qui a le focus tourne ; sur un écran à zones, la fenêtre suivante / précédente des zones | `Super + Tab` / `Super + Maj + Tab` | — |
 
 `O K L M` veulent dire haut, gauche, bas, droite partout, avec ou sans `Maj` et `Ctrl`.
 Sur l'écran d'un carrousel, `Super + O` / `Super + L` font tourner le cercle (il n'y a rien
@@ -274,8 +274,9 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 
 | Action | Raccourci |
 |---|---|
-| La suivante passe devant | `Super + L` (↓), `Super + Tab` |
-| La précédente passe devant | `Super + O` (↑), `Super + Maj + Tab` |
+| La suivante passe devant | `Super + L` (↓) |
+| La précédente passe devant | `Super + O` (↑) |
+| Focus sur la fenêtre suivante / précédente du groupe de devant, puis la suivante / précédente passe devant | `Super + Tab` / `Super + Maj + Tab` |
 | Plein écran ↔ cercle (fenêtre de devant) | `Super + J` |
 | Sortir la fenêtre de devant (ou son groupe) vers l'écran voisin | `Super + K` (`Super + ←`) / `Super + M` (`Super + →`) |
 | Faire entrer une fenêtre d'un autre écran | `Super + K` / `Super + M` vers l'écran du carrousel |
@@ -286,10 +287,19 @@ est coupé par défaut, et s'active par `Super + C` ou dans les préférences.
 | Remonter la fenêtre de devant d'une place (échange avec la précédente) | `Super + P` |
 | Activer / couper le carrousel | `Super + C` |
 
-`Super + Tab` / `Super + Maj + Tab` font tourner le carrousel de l'écran qui a le focus,
-même quand la fenêtre active n'est pas dans le cercle (une boîte de dialogue, une fenêtre en
-plein écran d'application) : le focus reste sur cet écran. Sur un écran sans carrousel (à
-zones), ils ne font rien. Sans fenêtre active, c'est l'écran du pointeur qui compte.
+`Super + Tab` / `Super + Maj + Tab` visent le carrousel de l'écran qui a le focus, même
+quand la fenêtre active n'est pas dans le cercle (une boîte de dialogue, une fenêtre en
+plein écran d'application) : le focus reste sur cet écran. Quand plusieurs fenêtres
+partagent la place de devant (un groupe, plein écran de `Super + J` compris), `Super + Tab`
+donne d'abord le focus à la suivante du groupe, dans l'ordre de lecture (la fenêtre
+principale, puis la pile de haut en bas), sans que rien ne bouge, sinon la part de la
+fenêtre active ; après la dernière, le cercle tourne et le focus va à la première fenêtre de
+ce qui passe devant. `Super + Maj + Tab` fait l'inverse (avant la première, le cercle tourne
+en arrière, focus sur la dernière fenêtre). Une fenêtre seule : le cercle tourne, comme
+`Super + L` / `Super + O`, qui font toujours tourner le groupe entier. Sur un écran à zones,
+le focus passe à la fenêtre suivante (précédente) des zones de l'écran, dans l'ordre de
+lecture, et boucle ; rien pour une fenêtre en plein écran ou libre. Sans fenêtre active,
+c'est l'écran du pointeur qui compte.
 `install.sh` les retire au changement d'application de GNOME, qui les a par défaut.
 
 Ce sont les raccourcis habituels de tillingz, qui changent de sens sur cet écran sans

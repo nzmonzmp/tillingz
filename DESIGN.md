@@ -674,12 +674,30 @@ dynamique ».
   `carousel-next` (la suivante, comme `Super+L`) et `carousel-previous` (la précédente,
   comme `Super+O`). Ils visent le carrousel de **l'écran qui a le focus** : celui de la
   fenêtre active, même hors du cercle ; sans fenêtre active, celui du pointeur. Une fenêtre
-  active sur un écran à zones ne donne aucun carrousel, et le raccourci ne fait rien (et non
-  le carrousel du pointeur : avant, la façade `Carousels` y retombait, et le focus sautait
+  active sur un écran à zones ne donne aucun carrousel : le raccourci y parcourt les zones de
+  l'écran depuis le 2027-01-02 (ci-dessous), et il ne faisait rien avant (et non le carrousel du
+  pointeur : avant, la façade `Carousels` y retombait, et le focus sautait
   sur l'autre écran). GNOME les prend pour `switch-applications(-backward)` :
   `install.sh` les en retire ; `Alt+Tab` reste au changement de fenêtre. Le saut de focus
   d'`Alt+Tab` vers l'autre écran vient de GNOME, pas de tillingz : le sélecteur suit l'ordre
   d'usage de tout l'espace de travail, tous écrans confondus.
+- **Parcourir l'espace avant de tourner** (demande de nzmonzmp du 2027-01-02 : « quand je
+  fais sym+tab, je veux que ça cycle en déplaçant le focus aussi sur les fenêtres dans un
+  même espace »). `carousel-next` / `carousel-previous` (`Carousel.cycle`, `cycleTarget` de
+  `carousel-geometry.js`, testé sans GNOME) : si la fenêtre active est dans un groupe de la
+  place de devant (plein écran de `Super+J` compris), le focus passe à la fenêtre suivante
+  (précédente) du groupe, dans l'ordre de ses zones (`leafOrder` : ordre de lecture ; pour
+  principale + pile, la principale puis la pile de haut en bas). Aucune fenêtre ne bouge, sauf
+  par les parts de la fenêtre active (`focus-width`, `focus-height` : voulu). Après la
+  dernière (avant la première), le cercle tourne et le focus va à la **première** (dernière)
+  fenêtre du membre qui passe devant, et non à la dernière active de ce groupe comme avec
+  `Super+L` / `Super+O`, qui gardent la rotation d'un groupe entier. Un seul membre dans le
+  cercle : le focus boucle dans son groupe. Une fenêtre seule : rotation, comme avant. Sur un
+  écran à zones (`_cycleZones`), où `Super+Tab` ne faisait rien, l'espace est l'écran : le
+  focus parcourt ses fenêtres rangées en zones, dans l'ordre de lecture des zones (plusieurs
+  fenêtres d'une zone : par ordre d'ouverture, `get_stable_sequence`), et boucle ; l'écran
+  est l'équivalent de la place de devant, découpée en zones comme lui. Rien pour une
+  fenêtre en plein écran (`full`), libre ou réduite.
 - **Changer d'écran : `Super+Ctrl+Tab` / `Super+Ctrl+Maj+Tab`** (demande du 2027-01-01, mot
   pour mot : « sym+tab fait tourner le carroussel (comme super+o/l sur ecran gauche) nav+tab
   fait changer le focus pour l'ecran suivant gauche-droite »). Le Corne envoie Super+Tab pour
@@ -1074,6 +1092,8 @@ switch ».
     `Super+Tab` et `Super+Maj+Tab` ne font rien, le focus ne bouge pas (avant : le carrousel
     du pointeur tournait, et le focus sautait sur l'autre écran). Journal sans erreur ; les
     deux tests gjs passent (rien de nouveau à y tester : le choix de l'écran est dans GNOME).
+    Depuis le 2027-01-02 (critère 43), `Super+Tab` y parcourt les fenêtres des zones de cet
+    écran ; le focus ne quitte toujours pas l'écran.
 
 37. (Vérifié le 2027-01-01 dans le Shell 46 sans écran, écran portrait à gauche, paysage à
     droite, touches tapées par un clavier virtuel.) Deux fenêtres dans le carrousel paysage,
@@ -1231,6 +1251,13 @@ lancent `nautilus --new-window`, un terminal et `gnome-calculator`)
     garde ses séparateurs ; quatre fenêtres, principale + trois bandeaux en plein écran, colonnes
     gardées devant (282 px). Non vérifié : le Shell, les tailles minimales réelles, `Super+I`,
     `Super+Ctrl+K/M` et la restauration du groupe de poseidon.
+43. Parcourir l'espace (vérifié le 2027-01-02 par `gjs -m tests/carousel-geometry.js` seul,
+    sans Shell) : cercle a, groupe p | q / r (principale + pile), d. `Super+Tab` depuis a :
+    p passe devant (rotation) ; depuis p : q, puis r, sans rotation ; depuis r : d (rotation) ;
+    depuis d : a. `Super+Maj+Tab` depuis r : q, puis p ; depuis p : a (rotation inverse) ;
+    depuis d : r, la dernière du groupe. Une fenêtre seule dans le cercle : rien ; un seul
+    groupe : boucle sans rotation. Non vérifié : le Shell, le vrai clavier (Sym+Tab, Super
+    tenu entre deux Tab), `_cycleZones` sur un écran à zones.
 
 ### Carrousel vertical (ajout du 2026-12-31)
 

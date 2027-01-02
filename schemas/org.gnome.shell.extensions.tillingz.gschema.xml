@@ -116,8 +116,8 @@
     </key>
     <key name="carousel-next" type="as">
       <default><![CDATA[['<Super>Tab']]]></default>
-      <summary>Carrousel : la fenêtre suivante passe devant</summary>
-      <description>Fait tourner le carrousel de l'écran qui a le focus (celui de la fenêtre active, même hors du cercle ; sans fenêtre active, celui du pointeur), comme move-down (Super+L) quand la fenêtre active est dans le carrousel. Sur un écran sans carrousel, ne fait rien. Super+Tab est aussi le défaut de switch-applications dans GNOME : le libérer.</description>
+      <summary>Focus sur la fenêtre suivante de l'espace, puis la suivante du carrousel passe devant</summary>
+      <description>Dans le carrousel de l'écran qui a le focus (celui de la fenêtre active, même hors du cercle ; sans fenêtre active, celui du pointeur) : si la fenêtre active partage la place de devant avec d'autres (un groupe, plein écran compris), le focus passe à la suivante du groupe, dans l'ordre de lecture de ses zones, sans que rien ne bouge ; après la dernière, le carrousel tourne comme move-down (Super+L) et le focus va à la première fenêtre du membre qui passe devant. Une fenêtre seule : le carrousel tourne. Sur un écran à zones : le focus passe à la fenêtre suivante des zones de l'écran de la fenêtre active, dans l'ordre de lecture, en boucle (rien pour une fenêtre en plein écran ou libre). Super+Tab est aussi le défaut de switch-applications dans GNOME : le libérer.</description>
     </key>
     <key name="carousel-swap-previous" type="as">
       <default><![CDATA[[]]]></default>
@@ -131,8 +131,8 @@
     </key>
     <key name="carousel-previous" type="as">
       <default><![CDATA[['<Super><Shift>Tab']]]></default>
-      <summary>Carrousel : la fenêtre précédente passe devant</summary>
-      <description>Fait tourner le carrousel de l'écran qui a le focus dans l'autre sens, comme move-up (Super+O) quand la fenêtre active est dans le carrousel. Sur un écran sans carrousel, ne fait rien. Super+Maj+Tab est aussi le défaut de switch-applications-backward dans GNOME : le libérer.</description>
+      <summary>Focus sur la fenêtre précédente de l'espace, puis la précédente du carrousel passe devant</summary>
+      <description>L'inverse de carousel-next : le focus passe à la fenêtre précédente du groupe de la place de devant ; avant la première, le carrousel tourne comme move-up (Super+O) et le focus va à la dernière fenêtre du membre qui passe devant. Une fenêtre seule : le carrousel tourne. Sur un écran à zones : la fenêtre précédente des zones de l'écran, en boucle. Super+Maj+Tab est aussi le défaut de switch-applications-backward dans GNOME : le libérer.</description>
     </key>
 
     <!-- Réglages -->
